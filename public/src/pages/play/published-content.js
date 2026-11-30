@@ -64,6 +64,8 @@ export function renderPublishedContent(page, data, options = {}) {
         const child = element(tag);
         for (const name of node.classList) {
           if (semanticClasses.has(name)) child.classList.add(name);
+          if (name === "amba-md-descriptive") child.classList.add("gm-read-aloud", "amba-md-descriptive");
+          if (name === "amba-md-gm") child.classList.add("gm-only");
           // Mirror AMBA's authored read-aloud class convention, not all italic text.
           const token = name.toLowerCase();
           if (!["thread","breadcrumb","readonly","ready","already","spread","reader"].includes(token) &&
