@@ -10,7 +10,7 @@ import { createReferenceIndex } from "../public/src/pages/play/reference-index.j
 // Minimal DOM double for view/command characterization. HTML parsing, accessibility,
 // real input and navigation are also covered by tools/browser-components.mjs.
 class NodeDouble {
-  constructor(tag) { this.tag = tag; this.children = []; this.attributes = new Map(); this.events = new Map(); this.dataset = {}; this.text = ""; }
+  constructor(tag) { this.tag = tag; this.children = []; this.attributes = new Map(); this.events = new Map(); this.dataset = {}; this.text = ""; this.classList = { add: (...names) => { this.className = [this.className, ...names].filter(Boolean).join(" "); } }; }
   set textContent(value) { this.text = String(value); this.children = []; }
   get textContent() { return this.text + this.children.map(child => typeof child === "string" ? child : child.textContent).join(""); }
   append(...children) { this.children.push(...children); }
