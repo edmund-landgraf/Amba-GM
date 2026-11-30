@@ -82,9 +82,10 @@ export function createArtifactViewer(snapshot, index, readerUrl, { renderChecks 
     const sources = includeChildren ? [id, ...(narrativeIdsByOwner.get(id) || []), ...index.artifactsFor(id).map(a => a.id)] : [id];
     const outgoing = [...new Set(sources.flatMap(source => [...(references.get(source)?.keys() || [])]))].filter(x => x !== id);
     const incoming = [...new Set(sources.flatMap(source => [...(backlinks.get(source) || [])]))].filter(source => !sources.includes(source));
+    if (includeChildren) listLinks(parent, "Narrative documents", narrativeIdsByOwner.get(id) || []);
     listLinks(parent, "References", outgoing);
     listLinks(parent, "Referenced by", incoming);
-    if (!outgoing.length && !incoming.length) parent.append(element("p", "No published document references."));
+    if (!outgoing.length && !incoming.length && !(includeChildren && narrativeIdsByOwner.get(id)?.length)) parent.append(element("p", "No published document references."));
   }
   function decorateRandomTables(content, payload) {
     for (const table of content?.querySelectorAll("table") || []) {
