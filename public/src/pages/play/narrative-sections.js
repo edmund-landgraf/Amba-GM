@@ -25,6 +25,20 @@ export function planNarrativeSections(entries) {
 const headingLevel = node => /^h[1-6]$/.test(node.localName || "") ? Number(node.localName[1]) : 0;
 const neutralWrapper = node => ["div", "section", "article"].includes(node.localName) && !node.classList.length;
 
+// Inspect only structural wrappers, never authored semantic blocks (read-aloud,
+// GM notes, tables, etc.). A peer or ancestor heading inside a separate wrapper
+// cannot safely be assigned to the preceding sibling section.
+function hasStructuralHeading(wrapper, maxLevel = 6) {
+  const pending = [...wrapper.children];
+  while (pending.length) {
+    const child = pending.pop();
+    const level = headingLevel(child);
+    if (level && level <= maxLevel) return true;
+    if (neutralWrapper(child)) pending.push(...child.children);
+  }
+  return false;
+}
+
 function entriesFor(nodes) {
   return nodes.map(node => {
     const level = headingLevel(node);
@@ -39,15 +53,32 @@ function findSectionRoot(container, depth = 0) {
   const nodes = [...container.childNodes];
   const entries = entriesFor(nodes);
   const plan = planNarrativeSections(entries);
-  if (plan) return { container, nodes, plan };
+  if (plan) {
+    const level = headingLevel(nodes[plan[0].start]);
+    if (nodes.some(node => neutralWrapper(node) && hasStructuralHeading(node, level))) return null;
+    return { container, nodes, plan };
+  }
   // Do not reinterpret malformed headings or headings that carry semantic
   // privacy/narration classes. Search only neutral structural wrappers.
   const direct = entries.filter(Boolean);
   if (direct.length > 1 || direct.some(h => h.unsafe || !h.label?.trim())) return null;
-  const nested = [...container.children].filter(neutralWrapper).map(child => findSectionRoot(child, depth + 1)).filter(Boolean);
+  const wrappers = [...container.children].filter(neutralWrapper).filter(child => hasStructuralHeading(child));
+  if (wrappers.length !== 1) return null;
+  const nested = wrappers.map(child => findSectionRoot(child, depth + 1)).filter(Boolean);
   // Multiple independent narrative documents have no unambiguous single
   // section sequence. Leave the full sanitized narrative intact.
   return nested.length === 1 ? nested[0] : null;
+}
+
+// Native details toggle events may be queued until after a view is replaced.
+// Flush the live DOM synchronously, then invalidate queued events. Release on
+// workspace departure so per-location state does not retain detached DOM.
+const activeMounts = new WeakMap();
+export function releaseNarrativeSections(state) {
+  if (!state) return;
+  activeMounts.get(state)?.();
+  activeMounts.delete(state);
+  delete state.mountToken;
 }
 
 /**
@@ -56,6 +87,7 @@ function findSectionRoot(container, depth = 0) {
  * classes. The optional state belongs to this location's workspace only.
  */
 export function mountNarrativeSections(content, state = {}) {
+  releaseNarrativeSections(state);
   if (!content) return null;
   const found = findSectionRoot(content);
   if (!found) return null;
@@ -136,5 +168,6 @@ export function mountNarrativeSections(content, state = {}) {
   toolbar.append(select, jump, expand, collapse, toggle);
   content.before(toolbar);
   paint();
+  activeMounts.set(state, remember);
   return { state, sectionCount: plan.length };
 }

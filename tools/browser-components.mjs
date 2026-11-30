@@ -139,7 +139,7 @@ try {
   console.log("PASS: inherited map, pin consultation, three challenges, canonical checks, independent rolls, references/backlinks and retained narrative");
   // Section projection uses sanitized, live DOM nodes and no server requests.
   const sectionProjection = await page.evaluate(async url => {
-    const { mountNarrativeSections } = await import(url);
+    const { mountNarrativeSections, releaseNarrativeSections } = await import(url);
     const host = document.querySelector("#narrative");
     host.replaceChildren();
     const titles = ["Arrival at the spring", "The warning against fire", "Speaking with the Shades", "Passage granted", "Provocation and escalation", "Searching the hollow", "The Springstone Cache"];
@@ -183,13 +183,37 @@ try {
     const secret = window.renderPublishedContent(host, { title: "Secret", bodyHtml: '<div class="gm-only"><h3>Private A</h3><p>A</p><h3>Private B</h3><p>B</p></div>' });
     const secretOriginal = secret.innerHTML;
     const privateFallback = !mountNarrativeSections(secret, {}) && secret.innerHTML === secretOriginal;
-    return { count: mounted.sectionCount, labels, initiallyOpen, jumped, consulted, exactFull, restored, collapsed, expanded, remounted, shortFallback, privateFallback };
+    // No event-loop yield: native toggle events from the old mount are queued.
+    const rapidState = {};
+    const rapidFirst = window.renderPublishedContent(host, { title: "Hollow", bodyHtml });
+    mountNarrativeSections(rapidFirst, rapidState);
+    rapidFirst.querySelectorAll(".gm-narrative-section")[1].open = true;
+    rapidFirst.remove();
+    const rapidSecond = window.renderPublishedContent(host, { title: "Hollow", bodyHtml });
+    mountNarrativeSections(rapidSecond, rapidState);
+    const rapidRemount = rapidSecond.querySelectorAll(".gm-narrative-section")[1].open;
+    rapidSecond.querySelectorAll(".gm-narrative-section")[2].open = true;
+    releaseNarrativeSections(rapidState);
+    const rapidRelease = rapidState.expanded.join(",") === "0,1,2" && !rapidState.mountToken;
+    const rapidThird = window.renderPublishedContent(host, { title: "Hollow", bodyHtml });
+    mountNarrativeSections(rapidThird, rapidState);
+    const rapidRestored = rapidThird.querySelectorAll(".gm-narrative-section")[2].open;
+    const fallback = html => {
+      const content = window.renderPublishedContent(host, { title: "Mixed", bodyHtml: html });
+      const original = content.innerHTML;
+      return !mountNarrativeSections(content, {}) && content.innerHTML === original;
+    };
+    const mixedFallback = fallback('<h2>Title</h2><h3>One</h3><p>A</p><h3>Two</h3><p>B</p><div><h3>Independent document</h3><p>C</p></div>');
+    const siblingFallback = fallback('<article><h3>One</h3><h3>Two</h3></article><div><h3>Independent document</h3><p>C</p></div>');
+    const nestedContent = window.renderPublishedContent(host, { title: "Nested", bodyHtml: '<h3>One</h3><p>A</p><h3>Two</h3><div><h4>Subheading</h4><p>B</p></div>' });
+    const nestedAllowed = mountNarrativeSections(nestedContent, {})?.sectionCount === 2;
+    return { count: mounted.sectionCount, labels, initiallyOpen, jumped, consulted, exactFull, restored, collapsed, expanded, remounted, shortFallback, privateFallback, rapidRemount, rapidRelease, rapidRestored, mixedFallback, siblingFallback, nestedAllowed };
   }, moduleUrl("pages/play/narrative-sections.js"));
   assert.equal(sectionProjection.count, 7);
   assert.deepEqual(sectionProjection.labels, ["Arrival at the spring", "The warning against fire", "Speaking with the Shades", "Passage granted", "Provocation and escalation", "Searching the hollow", "The Springstone Cache"]);
   assert.deepEqual(sectionProjection.initiallyOpen, [true, false, false, false, false, false, false]);
   assert.equal(sectionProjection.consulted, 1);
-  for (const key of ["jumped", "exactFull", "restored", "collapsed", "expanded", "remounted", "shortFallback", "privateFallback"]) assert.equal(sectionProjection[key], true, key);
+  for (const key of ["jumped", "exactFull", "restored", "collapsed", "expanded", "remounted", "shortFallback", "privateFallback", "rapidRemount", "rapidRelease", "rapidRestored", "mixedFallback", "siblingFallback", "nestedAllowed"]) assert.equal(sectionProjection[key], true, key);
   assert.deepEqual(errors, []);
   console.log("PASS: seven narrative sections, original node identity, jump, full view, expand/collapse, remount and private fallback");
 
@@ -270,6 +294,17 @@ try {
   assert.equal(await sections.nth(1).getAttribute("data-retained"), "yes", "same narrative DOM retained on record");
   assert.equal(await sections.nth(1).evaluate(node => node.open), true);
   assert.equal(await page.evaluate(() => window.fixtureWrites.length), beforeCheck + 1, "view controls must not record campaign events");
+  // Force a same-task departure/return before the native toggle is delivered.
+  const rapidRoundTrip = await page.evaluate(() => {
+    const detail = document.querySelectorAll(".gm-narrative-section")[1];
+    detail.open = false;
+    const tab = name => [...document.querySelectorAll('[role="tab"]')].find(node => node.textContent === name);
+    tab("History").click();
+    tab("Run").click();
+    return !document.querySelectorAll(".gm-narrative-section")[1].open;
+  });
+  assert.equal(rapidRoundTrip, true, "rapid tab round-trip captures pending expansion state");
+  await sections.nth(1).locator("summary").click();
   await page.getByRole("tab", { name: "History", exact: true }).click();
   await heading("Kota · Room check · Success").waitFor();
   await page.getByRole("tab", { name: "Run", exact: true }).click();
