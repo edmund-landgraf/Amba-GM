@@ -207,7 +207,7 @@ export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exi
     const filtered = filterStoryTree(navigation, treeQuery);
     treeHost.replaceChildren(renderStoryTree(filtered, {
       published, pages: snapshot.pages, forceOpen: Boolean(treeQuery.trim()),
-      expandTarget, currentId, resumePage, onChoose: chooseStoryNode,
+      expandTarget, getCurrentId: () => currentId, resumePage, onChoose: chooseStoryNode,
     }));
     syncTreeSelection();
   }

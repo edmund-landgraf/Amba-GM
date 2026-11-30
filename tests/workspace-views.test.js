@@ -1,0 +1,165 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createChallengeRenderer } from "../public/src/pages/play/challenge-view.js";
+import { renderOutcomeHistory } from "../public/src/pages/play/outcome-history.js";
+import { renderCampaignView, renderSessionHistory } from "../public/src/pages/play/campaign-views.js";
+import { renderStoryTree } from "../public/src/pages/play/story-navigation.js";
+import { renderEncounterView } from "../public/src/pages/play/encounter-view.js";
+import { createReferenceIndex } from "../public/src/pages/play/reference-index.js";
+
+// Minimal DOM double for view/command characterization. HTML parsing, accessibility,
+// real input and navigation are also covered by tools/browser-components.mjs.
+class NodeDouble {
+  constructor(tag) { this.tag = tag; this.children = []; this.attributes = new Map(); this.events = new Map(); this.dataset = {}; this.text = ""; }
+  set textContent(value) { this.text = String(value); this.children = []; }
+  get textContent() { return this.text + this.children.map(child => typeof child === "string" ? child : child.textContent).join(""); }
+  append(...children) { this.children.push(...children); }
+  replaceChildren(...children) { this.text = ""; this.children = children; }
+  setAttribute(name, value) { this.attributes.set(name, String(value)); }
+  getAttribute(name) { return this.attributes.get(name); }
+  addEventListener(name, listener) { this.events.set(name, listener); }
+  click() { if (!this.disabled) this.events.get("click")?.(); }
+}
+function all(node, predicate) {
+  if (typeof node === "string") return [];
+  return [...(predicate(node) ? [node] : []), ...node.children.flatMap(child => all(child, predicate))];
+}
+function button(node, label) {
+  const found = all(node, child => child.tag === "button" && child.textContent === label);
+  assert.equal(found.length, 1, label);
+  return found[0];
+}
+function withDom(t) {
+  const before = globalThis.document;
+  globalThis.document = { createElement: tag => new NodeDouble(tag), createTextNode: text => String(text) };
+  t.after(() => { if (before === undefined) delete globalThis.document; else globalThis.document = before; });
+}
+const table = { id: "canonical", title: "Responding to the Shades", check: { skills: ["Diplomacy", "Nature"], dc: 17 }, degrees: { success: "Spoken route", failure: "No additional favor" } };
+const second = { ...table, id: "second", title: "Second check" };
+const session = { id: "s1", number: 1, startedAt: "2026-11-30T10:00:00Z", endedAt: null };
+
+test("challenge view preserves canonical identity, live actor/session and disposition commands", t => {
+  withDom(t);
+  const root = new NodeDouble("section");
+  let campaign = { sessions: [], outcomes: [] }, busy = false, actor = { actor: "Party", pcId: null };
+  const calls = [], resets = [], logs = [];
+  const render = createChallengeRenderer({
+    published: { getPage: id => id === "room" ? { challenges: [table, second] } : id === "other" ? { challenges: [table] } : null },
+    getCampaign: () => campaign, isBusy: () => busy, getActor: () => actor,
+    mutate: (command, message, after) => calls.push({ command, message, after }),
+    afterRecord: id => resets.push(id), renderHistory: (_, id) => logs.push(id),
+  });
+  render(root, "room");
+  assert.equal(button(root, "Skip").disabled, true);
+  button(root, "Skip").click(); assert.equal(calls.length, 0);
+  campaign = { sessions: [session], outcomes: [] };
+  root.replaceChildren(); render(root, "room");
+  button(root, "Second check").click();
+  assert.equal(button(root, "Second check").getAttribute("aria-pressed"), "true");
+  actor = { actor: "Kota", pcId: "pc" };
+  busy = true; button(root, "SuccessSpoken route").click(); assert.equal(calls.length, 0);
+  busy = false; button(root, "SuccessSpoken route").click();
+  assert.equal(calls[0].command.table, second);
+  assert.equal(calls[0].command.pageId, "room");
+  assert.equal(calls[0].command.sessionId, "s1");
+  assert.equal(calls[0].command.actor, "Kota");
+  assert.equal(calls[0].command.pcId, "pc");
+  assert.equal(calls[0].command.degree, "success");
+  assert.equal(calls[0].message, "Kota · Success. Spoken route");
+  calls[0].after(); assert.deepEqual(resets, ["room"]);
+  actor = { actor: "Party", pcId: null };
+  button(root, "Skip").click(); button(root, "Not applicable").click();
+  assert.deepEqual(calls.map(c => c.command.type), ["accept", "skip", "notApplicable"]);
+  assert.equal(calls[1].command.pcId, null);
+  campaign = { sessions: [], outcomes: [] };
+  button(root, "FailureNo additional favor").click(); assert.equal(calls.length, 3);
+  campaign = { sessions: [session], outcomes: [{ pageId: "room", tableId: "second", actor: "Kota", label: "Success", outcomeText: "Spoken route" }] };
+  root.replaceChildren(); render(root, "other");
+  root.replaceChildren(); render(root, "room");
+  assert.equal(button(root, "Second check").getAttribute("aria-pressed"), "true");
+  assert.match(root.textContent, /Recorded · Kota · Success/);
+  assert.equal(logs.at(-1), "room");
+});
+
+test("history preserves source text and emits correction/removal for the original outcome", t => {
+  withDom(t);
+  const root = new NodeDouble("section"), calls = [];
+  const outcome = { key: "record", pageId: "room", tableId: table.id, table: table.title, actor: "Kota", degree: "success", label: "Success", outcomeText: "Original published text", sessionId: "s1", recordedAt: session.startedAt };
+  const campaign = { sessions: [session], outcomes: [outcome, { ...outcome, key: "missing", pageId: "missing" }] };
+  const snapshot = { pages: { room: { title: "Room", challenges: [table] } } };
+  const mutate = (command, message) => calls.push({ command, message });
+  renderOutcomeHistory(root, { snapshot, campaign, mutate }, "room");
+  assert.match(root.textContent, /Original published text/);
+  button(root, "Failure").click(); button(root, "Remove outcome").click();
+  assert.deepEqual(calls.map(c => c.command), [{ type: "correct", key: "record", pageId: "room", table, degree: "failure" }, { type: "remove", key: "record" }]);
+  renderOutcomeHistory(root, { snapshot, campaign, mutate });
+  assert.match(root.textContent, /Source page unavailable/);
+  assert.equal(all(root, child => child.tag === "button" && child.textContent === "Remove outcome").length, 2);
+  const [sessions, log] = renderSessionHistory({ campaign, renderHistory: host => renderOutcomeHistory(host, { snapshot, campaign, mutate }) });
+  assert.match(sessions.textContent, /Session 1 · Active/);
+  assert.match(sessions.textContent, /2 accepted outcomes/);
+  assert.match(log.textContent, /Outcome history/);
+});
+
+test("campaign summary keeps root position and historical outcomes, with explicit navigation", t => {
+  withDom(t);
+  const nodes = [{ id: "root", pageId: "root", kind: "module", title: "Adventure", children: [{ id: "room", pageId: "room", kind: "container", title: "Room" }] }];
+  const calls = [];
+  const [places, timeline] = renderCampaignView({
+    snapshot: { tree: nodes, pages: { root: { title: "Adventure" }, room: { title: "Room" } } },
+    campaign: { lastPageId: "root", outcomes: [{ pageId: "room", actor: "Party", label: "Success", recordedAt: session.startedAt }] },
+    story: [], navigation: nodes, openPageFromCampaign: id => calls.push(id),
+  });
+  assert.equal(all(places, node => node.className === "place-card").length, 2);
+  assert.equal(calls.length, 0);
+  assert.match(timeline.textContent, /Room · Success/);
+  all(places, node => node.tag === "button")[0].click();
+  assert.deepEqual(calls, ["room"]);
+});
+
+test("lazy tree branches read the live current location, render once and delegate selection", t => {
+  withDom(t);
+  const nodes = [{ id: "a", title: "Act", children: [{ id: "b", title: "Scene", children: [{ id: "c", title: "Closed", children: [{ id: "d", title: "Nested", children: [{ id: "room", pageId: "room", title: "Hollow", areaCode: "E2" }] }] }] }] }];
+  let current = null;
+  const clicks = [];
+  const tree = renderStoryTree(nodes, { published: { artifactsFor: () => [1, 2] }, pages: { room: {} }, forceOpen: false, getCurrentId: () => current, resumePage: null, onChoose: (node, choice) => clicks.push([node.pageId, choice.dataset.pageId]) });
+  assert.equal(all(tree, node => node.tag === "button").length, 0);
+  const branch = all(tree, node => node.tag === "details").at(-1);
+  assert.equal(branch.open, false);
+  current = "room";
+  branch.open = true; branch.events.get("toggle")(); branch.events.get("toggle")();
+  button(tree, "E2 Hollow (2)").click();
+  assert.deepEqual(clicks, [["room", "room"]]);
+});
+
+test("encounter composition delegates media and contextual artifacts without mutation", t => {
+  withDom(t);
+  const calls = [];
+  const data = { title: "Room", subtitle: "Social" };
+  const [subtitle, columns] = renderEncounterView(data, "room", {
+    media: { render: (_, d) => calls.push(["media", d]), decorateNarrative: content => calls.push(["narration", content]) },
+    viewer: { narrativeOptions: id => { calls.push(["options", id]); return { baseUrl: "https://amba.example" }; }, mount: (host, id) => calls.push(["mount", host.className, id]) },
+  });
+  assert.equal(subtitle.textContent, "Social");
+  assert.deepEqual(columns.children.map(node => node.className), ["gm-narrative-pane", "gm-mechanics-pane"]);
+  assert.deepEqual(calls, [["media", data], ["options", "room"], ["narration", null], ["mount", "gm-mechanics-pane", "room"]]);
+});
+
+test("reference index excludes embedded copies, includes shortcuts and deduplicates backlinks", t => {
+  withDom(t);
+  const anchor = (id, owner = null) => ({ getAttribute: name => name === "data-node-id" ? id : null, textContent: id, closest: () => owner ? { getAttribute: () => owner } : null });
+  const html = { outer: [anchor("npc"), anchor("npc"), anchor("other", "narrative")], inner: [anchor("other")] };
+  document.createElement = tag => {
+    assert.equal(tag, "template");
+    const template = { content: { querySelectorAll: () => html[template.innerHTML] || [] } };
+    return template;
+  };
+  const pages = { room: { bodyHtml: "outer" }, narrative: { bodyHtml: "inner" }, npc: {}, other: {}, shortcut: { gmArtifact: { resolvedSource: { id: "npc" } } } };
+  const tree = [{ id: "room", pageId: "room", title: "Room", kind: "container", children: [{ id: "narrative", title: "Narrative", kind: "narrative" }, { id: "shortcut", title: "Shortcut", kind: "artifact" }] }];
+  const graph = createReferenceIndex({ tree, pages }, { getPage: id => pages[id] }, (_, id) => ({ kind: "internal", id }));
+  assert.deepEqual([...graph.references.get("room").keys()], ["npc"]);
+  assert.deepEqual([...graph.references.get("narrative").keys()], ["other"]);
+  assert.deepEqual([...graph.backlinks.get("npc")], ["room", "shortcut"]);
+  assert.deepEqual(graph.narrativeIdsByOwner.get("room"), ["narrative"]);
+  assert.equal(graph.breadcrumb.get("shortcut"), "Room / Shortcut");
+});
