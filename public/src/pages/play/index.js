@@ -7,6 +7,8 @@ import { availableDegrees, degreeLabels, outcomeNarrative } from "../../domain/o
 import { activeSession } from "../../domain/campaigns.js";
 import { collectPlayerCharacters, containsPage, filterStoryTree, groupPagesByPlace, projectStoryActs, projectContainerNavigation, findNavigationOwner } from "../../domain/story-tree.js";
 import { renderSessionControls } from "./session-controls.js";
+import { deriveChronicles, storyPageIndex } from "../../domain/chronicles.js";
+import { sessionMetadata, exportChronicle } from "../campaigns/dashboard.js";
 
 export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exit, readerUrl, mountAfter) {
   let campaign = initialCampaign;
@@ -75,7 +77,7 @@ export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exi
       end: () => {
         const active = activeSession(campaign);
         if (!busy && active && window.confirm("End session " + active.number + "? Recorded outcomes will remain available."))
-          void mutate({ type: "end", sessionId: active.id }, "Session ended.");
+          void mutate({ type: "end", sessionId: active.id }, "Session ended. Chronicle updated.", () => setTab("history"));
       },
     });
   }
@@ -106,9 +108,10 @@ export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exi
     return true;
   }
 
-  function renderHistory(log, pageId = null) {
+  function renderHistory(log, pageId = null, sessionId = null) {
     log.replaceChildren(element("h3", pageId ? "Recorded outcomes" : "Outcome history"));
-    const entries = campaign.outcomes.filter(item => pageId === null || item.pageId === pageId);
+    const entries = campaign.outcomes.filter(item => (pageId === null || item.pageId === pageId) && (sessionId === null || item.sessionId === sessionId)).sort((a, b) => Date.parse(a.recordedAt) - Date.parse(b.recordedAt));
+    const sourceIndex = storyPageIndex(snapshot, campaign.revision);
     if (!entries.length) log.append(element("p", "No accepted outcomes yet."));
     for (const entry of entries) {
       const source = Object.hasOwn(snapshot.pages, entry.pageId) ? snapshot.pages[entry.pageId] : null;
@@ -116,7 +119,7 @@ export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exi
       const row = element("section");
       row.append(element("h4", entry.actor + " · " + entry.table + " · " + entry.label));
       const session = campaign.sessions.find(s => s.id === entry.sessionId);
-      row.append(element("p", "Session " + (session?.number ?? "?") + (pageId ? "" : " · " + (source?.title || "Source page unavailable"))));
+      row.append(element("p", "Session " + (session?.number ?? "?") + (pageId ? "" : " · " + (sourceIndex.get(entry.pageId)?.path.join(" / ") || "Published page " + entry.pageId))));
       row.append(element("p", outcomeNarrative(entry, table) || "Authored result text unavailable."));
       row.append(element("small", entry.recordedAt ? "Recorded " + new Date(entry.recordedAt).toLocaleString() : "Original recording time unavailable"));
       if (entry.correctedAt) row.append(element("p", "Corrected " + new Date(entry.correctedAt).toLocaleString()));
@@ -207,15 +210,18 @@ export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exi
     const sessions = element("section");
     sessions.append(element("h3", "Sessions"));
     if (!campaign.sessions.length) sessions.append(element("p", "No sessions yet."));
-    for (const session of campaign.sessions) {
-      const count = campaign.outcomes.filter(o => o.sessionId === session.id).length;
-      sessions.append(element("h4", "Session " + session.number + (session.endedAt ? " · Completed" : " · Active")));
-      sessions.append(element("p", new Date(session.startedAt).toLocaleString() +
-        (session.endedAt ? " - " + new Date(session.endedAt).toLocaleString() : "") + " · " + count + " accepted outcomes"));
+    for (const session of [...deriveChronicles(campaign, snapshot)].reverse()) {
+      const section = element("section");
+      section.className = "session-chronicle";
+      section.append(element("h4", "Session " + session.number + (session.active ? " · Active" : " · Completed")));
+      section.append(element("p", sessionMetadata(session)));
+      const log = element("section");
+      renderHistory(log, null, session.id);
+      section.append(log, button("Export session " + session.number + " chronicle", () => exportChronicle(campaign.name, session)));
+      sessions.append(section);
     }
-    const log = element("section");
-    renderHistory(log);
-    fillPage("Session and outcome history", sessions, log);
+    if (!campaign.sessions.length) sessions.append(element("p", "No accepted outcomes yet."));
+    fillPage("Session and outcome history", sessions);
     feedback.textContent = "";
   }
 
@@ -267,8 +273,11 @@ export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exi
         });
         accept.disabled = !activeSession(campaign);
         accept.classList.add("degree-choice");
-        accept.setAttribute("aria-label", degreeLabels[degree] + " — " + table.degrees[degree]);
-        accept.append(element("strong", degreeLabels[degree]), element("span", table.degrees[degree]));
+        accept.setAttribute("aria-label", degreeLabels[degree]);
+        const description = element("span", table.degrees[degree]);
+        description.id = "gm-degree-description-" + degree;
+        accept.setAttribute("aria-describedby", description.id);
+        accept.append(element("strong", degreeLabels[degree]), description);
         block.append(accept);
       }
       const dispositions = element("div");
@@ -294,6 +303,7 @@ export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exi
     }
     if (!tables.length) actions.append(element("p", "No extractable published checks. Consult the full authored document."));
     const history = element("details");
+    history.className = "gm-check-history";
     const count = campaign.outcomes.filter(item => item.pageId === id).length;
     history.append(element("summary", "Challenge log (" + count + ")"));
     history.open = count > 0;
