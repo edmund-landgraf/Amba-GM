@@ -62,7 +62,13 @@ export function renderPublishedContent(page, data, options = {}) {
         parent.append(input);
       } else if (allowed.has(tag)) {
         const child = element(tag);
-        for (const name of node.classList) if (semanticClasses.has(name)) child.classList.add(name);
+        for (const name of node.classList) {
+          if (semanticClasses.has(name)) child.classList.add(name);
+          // Mirror AMBA's authored read-aloud class convention, not all italic text.
+          const token = name.toLowerCase();
+          if (!["thread","breadcrumb","readonly","ready","already","spread","reader"].includes(token) &&
+              (token.includes("readaloud") || token.split(/[-_]+/).includes("read"))) child.classList.add("gm-read-aloud");
+        }
         if (tag === "td" || tag === "th") {
           for (const attr of ["colspan", "rowspan"]) {
             const value = Number(node.getAttribute(attr));
