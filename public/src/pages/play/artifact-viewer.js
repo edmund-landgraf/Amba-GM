@@ -8,11 +8,18 @@ export function createArtifactViewer(snapshot, index, readerUrl, { renderChecks 
   const references = new Map();
   const backlinks = new Map();
   const breadcrumb = new Map();
-  function walk(nodes, path = []) {
+  const narrativeIdsByOwner = new Map();
+  function walk(nodes, path = [], ownerId = null) {
     for (const node of nodes || []) {
       const chain = [...path, node.title].filter(Boolean);
       if (node.pageId && node.id === node.pageId && !breadcrumb.has(node.pageId)) breadcrumb.set(node.pageId, chain.join(" / "));
-      walk(node.children, chain);
+      if (node.kind === "narrative" && ownerId && node.pageId && index.getPage(node.pageId)) {
+        const ids = narrativeIdsByOwner.get(ownerId) || [];
+        if (!ids.includes(node.pageId)) ids.push(node.pageId);
+        narrativeIdsByOwner.set(ownerId, ids);
+      }
+      const nextOwner = ["module", "container", "npc", "pc", "sidequest"].includes(node.kind) ? node.id : ownerId;
+      walk(node.children, chain, nextOwner);
     }
   }
   walk(snapshot.tree);
@@ -72,9 +79,9 @@ export function createArtifactViewer(snapshot, index, readerUrl, { renderChecks 
     }
   }
   function showReferences(parent, id, includeChildren = false) {
-    const sources = includeChildren ? [id, ...index.artifactsFor(id).map(a => a.id)] : [id];
+    const sources = includeChildren ? [id, ...(narrativeIdsByOwner.get(id) || []), ...index.artifactsFor(id).map(a => a.id)] : [id];
     const outgoing = [...new Set(sources.flatMap(source => [...(references.get(source)?.keys() || [])]))].filter(x => x !== id);
-    const incoming = [...(backlinks.get(id) || [])];
+    const incoming = [...new Set(sources.flatMap(source => [...(backlinks.get(source) || [])]))].filter(source => !sources.includes(source));
     listLinks(parent, "References", outgoing);
     listLinks(parent, "Referenced by", incoming);
     if (!outgoing.length && !incoming.length) parent.append(element("p", "No published document references."));
@@ -136,6 +143,11 @@ export function createArtifactViewer(snapshot, index, readerUrl, { renderChecks 
     if (type === "random_table") decorateRandomTables(content, payload);
     if (type === "map") decorateMap(content, entry, payload);
     if (allowChecks && page.challenges?.length) renderChecks?.(parent, id);
+    if (type === "challenge" && !allowChecks && index.getPage(locationId)?.challenges?.length) {
+      parent.append(button("Record published check", () => {
+        state.group = "checks"; state.documentId = null; state.consulting = false; state.back = []; paint();
+      }));
+    }
     if (type === "checklist") parent.append(element("small", "Published checklist — persistent completion tracking is not available yet."));
     if (!allowChecks) showReferences(parent, id);
   }
@@ -148,7 +160,7 @@ export function createArtifactViewer(snapshot, index, readerUrl, { renderChecks 
     // an equivalent artifact also has extracted checkpoints.
     const tabs = [...groups, ...(checks.length ? [{ key: "checks", title: "Checks", items: [] }] : []),
       { key: "references", title: "References", items: [] }];
-    if (!tabs.some(tab => tab.key === state.group)) state.group = tabs[0].key;
+    if (!tabs.some(tab => tab.key === state.group)) state.group = tabs.find(tab => tab.key === "checks")?.key ?? tabs[0].key;
     const bar = element("div");
     bar.className = "gm-artifact-tabs";
     bar.setAttribute("role", "group");
