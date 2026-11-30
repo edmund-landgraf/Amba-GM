@@ -51,6 +51,7 @@ export function createMediaControls() {
     for (const [i, passage] of passages.entries()) {
       const clone = passage.cloneNode(true);
       clone.querySelectorAll(privateSelector).forEach(node => node.remove());
+      if (passage.classList.contains("amba-md-descriptive") && clone.firstElementChild?.localName === "h5") clone.firstElementChild.remove();
       // Preserve spaces between block elements without reading GM-only text.
       clone.querySelectorAll("p,div,br,li").forEach(node => node.append(" "));
       const text = clone.textContent.replace(/\s+/g, " ").trim();
@@ -59,7 +60,7 @@ export function createMediaControls() {
       bar.append(element("strong", i === 0 ? "Opening read-aloud" : "Read-aloud " + (i + 1)));
       const status = element("span"); status.setAttribute("role", "status");
       const play = button("Play read-aloud", async () => {
-        if (activeButton === play) { stopSpeech(); return; }
+        if (activeButton === play) { stopSpeech(); status.textContent = ""; return; }
         stopSpeech(); activeButton = play; play.textContent = "Stop";
         status.textContent = "Loading audio…";
         const controller = new AbortController(); request = controller;
