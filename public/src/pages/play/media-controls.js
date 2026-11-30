@@ -20,7 +20,7 @@ export function createMediaControls() {
     request?.abort(); request = undefined;
     if (narration) { narration.pause(); narration.src = ""; narration = undefined; }
     if (objectUrl) { URL.revokeObjectURL(objectUrl); objectUrl = undefined; }
-    if (activeButton) { activeButton.textContent = "Play read-aloud"; activeButton = undefined; }
+    if (activeView) { const view = activeView; activeView = undefined; view.update(state, message); }
   }
   function stopAmbient() {
     ambientGeneration++;
