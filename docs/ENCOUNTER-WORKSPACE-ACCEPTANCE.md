@@ -1,6 +1,6 @@
 # Encounter workspace acceptance fixture — The Freshwater Hollow
 
-**Status:** proposed acceptance plan, 2026-11-30. No runtime implementation or production verification is claimed.
+**Status:** acceptance plan, 2026-11-30. EWR-01–04 have merged with local component regression evidence; live published-module and production acceptance remain open.
 
 Parent design: [ENCOUNTER-WORKSPACE.md](./ENCOUNTER-WORKSPACE.md). This fixture documents the authoring record reviewed on 2026-11-30; a published snapshot must be independently retrieved and checked before it is used for integration tests. Do not make test-only mutations to the live adventure. Use a versioned, sanitized local fixture with stable IDs or a disposable published test module.
 
@@ -83,7 +83,7 @@ This table is a test summary, not a replacement for the full published text. Oth
 
 Never tie the essential clue to cache success. Do not auto-distribute treasure on a successful roll. Record cache discovery and actual rewards as separate confirmations when supported by the authored contract.
 
-Navigation: [E1 Entry Meadow](https://amba.unwhelm.online/m/b2b3ad7e-29dd-4c56-b551-63b58355490d/c/f052839e-99d5-49fe-901d-81bffb94cb78?tab=preview), [E3 Open Meadow](https://amba.unwhelm.online/m/b2b3ad7e-29dd-4c56-b551-63b58355490d/c/6e403c16-7750-4d70-a298-ba65c044141c?tab=preview) or approach map/northern glades; no automatic progression. Consulting a location pin is not moving the party.
+Navigation: [E1 — The Entry Meadow](https://amba.unwhelm.online/m/b2b3ad7e-29dd-4c56-b551-63b58355490d/c/f052839e-99d5-49fe-901d-81bffb94cb78?tab=preview), [Area 3 — The Open Meadow](https://amba.unwhelm.online/m/b2b3ad7e-29dd-4c56-b551-63b58355490d/c/6e403c16-7750-4d70-a298-ba65c044141c?tab=preview) or approach map/northern glades; no automatic progression. Consulting a location pin is not moving the party.
 
 ## 3. Source authoring follow-up (not part of the GM refactor)
 

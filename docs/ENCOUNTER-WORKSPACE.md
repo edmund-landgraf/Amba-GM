@@ -1,6 +1,6 @@
 # Encounter workspace refactor
 
-**Status:** proposed design; reviewed 2026-11-30. Not implementation, deployment or Phase C authorization.
+**Status:** design reviewed 2026-11-30. EWR-01–04 implementations have merged (PRs #17, #19, #20 and #21); this design does not claim production acceptance or authorize Phase C.
 
 **Reference:** [The Freshwater Hollow](https://amba.unwhelm.online/m/b2b3ad7e-29dd-4c56-b551-63b58355490d/c/a3c05a33-0600-437f-957a-bd87fb0c3220?tab=preview), The Lost Mansions of House Vhalek. See [acceptance fixture and test plan](./ENCOUNTER-WORKSPACE-ACCEPTANCE.md).
 
