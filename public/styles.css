@@ -192,3 +192,12 @@ footer { margin: 37px 0 0; padding-top: 17px; border-top: 1px solid var(--line);
 .gm-read-aloud-title { flex:1 1 10rem; }
 .gm-read-aloud-controls[data-narration-state=playing] { border-color:var(--green); }
 .gm-read-aloud-controls [role=status],.gm-voice-toolbar [role=status] { font-size:.8rem; overflow-wrap:anywhere; }
+
+/* EWR-04: compact contextual NPC and authored dialogue consultation. */
+.gm-dialogue-toolbar { display:flex; align-items:center; justify-content:space-between; gap:.5rem; flex-wrap:wrap; margin:.35rem 0; }
+.gm-dialogue-questions > details { border-bottom:1px solid var(--line); padding:.35rem 0; }
+.gm-dialogue-questions summary { cursor:pointer; font-weight:600; }
+.gm-dialogue-answer { padding:.35rem .7rem; overflow-wrap:anywhere; }
+.gm-prepared-dialogue [hidden] { display:none !important; }
+.gm-npc-list .gm-reference-row { margin:.35rem 0; }
+.gm-reference-unavailable { font-style:italic; }
