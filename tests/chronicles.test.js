@@ -95,3 +95,21 @@ test("changed or absent publication cannot relabel historical source or replace 
     assert.match(chronicleText(s.campaign.name,d.lastCompleted),/Published page enc/);
   }
 });
+
+test("module root is a valid saved position and prefixes current story breadcrumbs", () => {
+  const root = { ...snapshot.tree[0], id: "module", pageId: "module", title: "Adventure" };
+  const published = { ...snapshot, tree: [root], pages: { ...snapshot.pages, module: { title: "Adventure" } } };
+  const s = change(start(initial()), { type: "position", sessionId: "s1", pageId: "module" }, 2);
+  assert.deepEqual(deriveCampaignDashboard(s.campaign, published).lastPosition.path, ["Adventure"]);
+  const recorded = accept(s, "room", "success", 3);
+  assert.deepEqual(deriveChronicles(recorded.campaign, published)[0].entries[0].source.path, ["Adventure", "Act 1", "Forest", "E1 Shrine"]);
+});
+test("each session retains its own entries and text export cannot include another session", () => {
+  const first = finish(accept(start(initial()), "first"));
+  const second = change(first, { type: "start", sessionId: "s2" }, 5);
+  const both = change(second, { type: "accept", sessionId: "s2", key: "second", pageId: "enc", table, actor: "Party", pcId: null, degree: "failure" }, 6);
+  const sessions = deriveChronicles(both.campaign, snapshot);
+  assert.deepEqual(sessions.map(s => s.entries.map(e => e.key)), [["first"], ["second"]]);
+  assert.doesNotMatch(chronicleText(both.campaign.name, sessions[0]), /No useful clue/);
+  assert.doesNotMatch(chronicleText(both.campaign.name, sessions[1]), /The symbol is visible/);
+});
