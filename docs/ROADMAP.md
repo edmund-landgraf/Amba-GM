@@ -47,3 +47,20 @@ This is a starting sequence, not a complete specification. Confirm each contract
 - [ ] Decide whether a player experience is needed after GM workflow validation.
 - [ ] Define a safe player projection and explicit reveal controls.
 - [ ] Keep player access optional and separate from GM outcome records and private campaign records.
+
+## Encounter workspace refactor
+
+Design: [ENCOUNTER-WORKSPACE.md](./ENCOUNTER-WORKSPACE.md). Reference encounter and acceptance matrix: [ENCOUNTER-WORKSPACE-ACCEPTANCE.md](./ENCOUNTER-WORKSPACE-ACCEPTANCE.md).
+
+This workstream refines M1/M2 without replacing the MVP checklist. Phase B production acceptance remains governed by MVP.md; new persistent recording semantics and storyline/clue work require separate approval after that gate. Checked items indicate merged implementation with local regression evidence, not production acceptance.
+
+- [x] EWR-01 (P0): Decompose the encounter workspace and characterize existing behavior.
+- [x] EWR-02 (P0): Collapsible narrative sections and full narrative fallback.
+- [x] EWR-03 (P0): Passage-level read-aloud presentation and privacy regressions.
+- [x] EWR-04 (P1): Contextual NPCs and prepared dialogue.
+- [ ] EWR-05 (P1): Integrated challenge view, preserving canonical check identities; approach-specific recording requires coordinated contract approval.
+- [ ] EWR-06 (P2): Persistent author-defined checkpoints and checklists, after Phase B acceptance and contract approval.
+- [ ] EWR-07 (P2): Structured clues, rewards and restrictions; no automatic game decisions.
+- [ ] EWR-08 (P3): Campaign-wide state and storyline projection, Phase C or later.
+
+Validate locally against Freshwater Hollow, a combat-heavy encounter, a complex mechanical challenge and legacy snapshots. Use `node tools/local-ci.mjs`; GitHub Actions is not authorized.
