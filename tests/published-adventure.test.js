@@ -38,3 +38,13 @@ test("legacy and malformed snapshots retain fallback or fail explicitly", () => 
   assert.equal(indexPublishedAdventure({ ...snapshot, contractVersion: undefined }).contractVersion, 1);
   assert.throws(() => indexPublishedAdventure({ tree: [], pages: [] }), /Invalid published adventure/);
 });
+
+test("legacy implicit artifact IDs and owner page IDs remain accessible", () => {
+  const legacy = { tree: [{ kind: "module", id: "mod", children: [
+    { kind: "container", pageId: "scene", children: [{ kind: "artifact", id: "legacy", typeKey: "challenge" }] },
+  ] }], pages: { legacy: { title: "Legacy check", bodyHtml: "<p>Complete challenge</p>" } } };
+  const index = indexPublishedAdventure(legacy);
+  assert.deepEqual(index.artifactDataCoverage, { available: 0, total: 1 });
+  assert.deepEqual(index.artifactsFor("scene").map(entry => entry.id), ["legacy"]);
+  assert.equal(index.getArtifact("legacy").page.bodyHtml, "<p>Complete challenge</p>");
+});
