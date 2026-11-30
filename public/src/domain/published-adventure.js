@@ -10,13 +10,13 @@ export function indexPublishedAdventure(snapshot) {
   function walk(nodes, ownerId = null) {
     for (const node of nodes || []) {
       if (!node || typeof node !== "object") continue;
-      const pageId = typeof node.pageId === "string" ? node.pageId : null;
+      const pageId = typeof node.pageId === "string" ? node.pageId : typeof node.id === "string" ? node.id : null;
       const page = pageId && Object.hasOwn(snapshot.pages, pageId) ? snapshot.pages[pageId] : null;
       const isOwner = ["module", "container", "pc", "npc", "sidequest"].includes(node.kind);
-      const nextOwner = isOwner ? node.id : ownerId;
+      const nextOwner = isOwner ? (pageId ?? ownerId) : ownerId;
       if (node.kind === "artifact" && page && !seen.has(pageId)) {
         // Virtual index entries are aliases, never separate artifacts or owners.
-        if (node.id === pageId) {
+        if (node.id == null || node.id === pageId) {
           seen.add(pageId);
           const data = page.gmArtifact?.id === pageId ? page.gmArtifact : null;
           const entry = { id: pageId, ownerId, typeKey: data?.typeKey ?? node.typeKey ?? page.typeKey,
