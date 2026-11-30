@@ -34,7 +34,8 @@ const snapshot = {
     enc1: { title: "Shrine encounter", bodyHtml: '<p>Full GM guidance remains visible.</p><div class="amba-md-descriptive"><h5>Read aloud</h5><p>The chamber is silent.</p><div class="amba-md-gm">Private secret.</div></div><a data-node-id="33333333-3333-4333-8333-333333333333" href="/syndicate/smoke/n/33333333-3333-4333-8333-333333333333">Consult gate rules</a><section class="syndication-artifact" data-synd-content-id="11111111-1111-4111-8111-111111111111"><p>Duplicate embedded artifact</p></section>', challenges: [{
       id: "check1", title: "Shrine check", check: { skills: ["Nature"], dc: 16 },
       degrees: { success: "The symbol is visible.", failure: "No useful clue." }
-    }] },
+    }, { id: "check2", title: "Crossing check", check: { skills: ["Athletics"], dc: 15 }, degrees: { success: "The crossing is safe." } },
+    { id: "check3", title: "Runoff check", check: { skills: ["Crafting"], dc: 17 }, degrees: { success: "The runoff is diverted." } }] },
     "11111111-1111-4111-8111-111111111111": { title: "Shrine document", typeKey: "challenge", bodyHtml: "<h3>Full local challenge</h3><p>Check Nature DC 16.</p>", gmArtifact: { id: "11111111-1111-4111-8111-111111111111", typeKey: "challenge", payload: {} } },
     "22222222-2222-4222-8222-222222222222": { title: "Water tables", typeKey: "random_table", bodyHtml: "<h3>Stream</h3><table><thead><tr><th>Roll (d2)</th><th>Encounter</th></tr></thead><tbody><tr><td>1</td><td>Quiet water</td></tr><tr><td>2</td><td>Crab</td></tr></tbody></table><h3>Mansion</h3><table><thead><tr><th>Roll (d2)</th><th>Encounter</th></tr></thead><tbody><tr><td>1</td><td>Quiet hall</td></tr><tr><td>2</td><td>Scamp</td></tr></tbody></table>", gmArtifact: { id: "22222222-2222-4222-8222-222222222222", typeKey: "random_table", payload: { die: "1d2", tableCount: 2 } } },
     "33333333-3333-4333-8333-333333333333": { title: "Gate rules", bodyHtml: "<p>Published gate rules.</p>" },
@@ -161,6 +162,11 @@ try {
   await visible(page.getByText("Full GM guidance remains visible.", { exact: true }));
   await button("Back to references").click();
   await button("Checks").click();
+  await button("Runoff check").click();
+  await visible(page.getByText("The runoff is diverted.", { exact: true }));
+  await button("Crossing check").click();
+  await visible(page.getByText("The crossing is safe.", { exact: true }));
+  await button("Shrine check").click();
   await button("Kota").click();
   await page.getByRole("button", { name: "Success — The symbol is visible.", exact: true }).click();
   await visible(page.getByRole("heading", { name: "Kota · Shrine check · Success", exact: true }));
