@@ -22,10 +22,11 @@ const snapshot = {
   pages: {
     act1: { title: "Act 1", challenges: [] },
     scene1: { title: "Scene 1", challenges: [] },
-    enc1: { title: "Shrine encounter", challenges: [{
+    enc1: { title: "Shrine encounter", bodyHtml: "<h2>Arrival</h2><p>Full GM guidance remains visible.</p>", challenges: [{
       id: "check1", title: "Shrine check", check: { skills: ["Nature"], dc: 16 },
       degrees: { success: "The symbol is visible.", failure: "No useful clue." }
-    }] },
+    }, { id: "check2", title: "Crossing check", check: { skills: ["Athletics"], dc: 15 }, degrees: { success: "The crossing is safe." } },
+    { id: "check3", title: "Runoff check", check: { skills: ["Crafting"], dc: 17 }, degrees: { success: "The runoff is diverted." } }] },
     pc1: { title: "Kota", challenges: [] }
   }
 };
@@ -90,23 +91,29 @@ try {
   const visible = async locator => locator.waitFor({ state: "visible", timeout: 10000 });
   async function chooseModule() {
     await page.goto(origin);
-    await button("Connect to AMBA").click();
-    await page.locator("#module-select").selectOption(moduleId);
+    await visible(page.getByRole("button", { name: /Smoke adventure/ }));
     await button("Open GM overview").click();
     await button("Manage campaigns").click();
-    await visible(button("Create campaign"));
+    await visible(button("Start a new game"));
   }
   await chooseModule();
   await page.getByRole("textbox", { name: "New campaign name" }).fill("First table");
-  await button("Create campaign").click();
-  await button("Open campaign").click();
-  await button("Import to campaign").click();
+  await button("Start a new game").click();
+  await button("Resume campaign").click();
+  await button("Import PCs to campaign").click();
   await button("Start session 1").click();
   await visible(button("End session 1"));
   await page.locator("nav details").nth(1).evaluate(el => { el.open = true; });
   await button("Shrine encounter").click();
+  await visible(page.getByText("Full GM guidance remains visible.", { exact: true }));
+  await button("Runoff check").click();
+  await visible(page.getByText("The runoff is diverted.", { exact: true }));
+  assert.equal(await page.getByText("The symbol is visible.", { exact: true }).isVisible(), false);
+  await button("Crossing check").click();
+  await visible(page.getByText("The crossing is safe.", { exact: true }));
+  await button("Shrine check").click();
   await button("Kota").click();
-  await button("Success").click();
+  await button("Success").getByText("The symbol is visible.", { exact: true }).click();
   await visible(page.getByRole("heading", { name: "Kota · Shrine check · Success", exact: true }));
   console.log("PASS: campaign creation, session start, navigation and accepted outcome");
 
@@ -135,9 +142,9 @@ try {
 
   await button("Back to campaigns").click();
   await page.getByRole("textbox", { name: "New campaign name" }).fill("Second table");
-  await button("Create campaign").click();
-  await button("Open campaign").click();
-  await button("Import to campaign").click();
+  await button("Start a new game").click();
+  await button("Resume campaign").click();
+  await button("Import PCs to campaign").click();
   await visible(button("Start session 1"));
   await button("History").click();
   await visible(page.getByText("No accepted outcomes yet.", { exact: true }));
