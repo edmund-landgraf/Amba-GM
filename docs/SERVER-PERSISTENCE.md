@@ -26,6 +26,8 @@ For each list/create/change, the browser requests POST /api/v1/modules/:moduleId
 
 ## Existing local data
 
+At the production GM hostname (`amba-gm.unwhelm.online`), Manage campaigns requires a successful `/api/gm/status` response of `postgres`. A SQLite, `none`, unknown, malformed, or unavailable status blocks saved-campaign access rather than creating writable browser history. This is a client-side guard in addition to the server's backend and signed-grant enforcement; it does not itself prove AMBA database availability. Non-production development retains its explicit `none` (browser-only) and SQLite modes; a failed status never enables a writable fallback. Browse adventure remains an explicitly temporary, in-memory preview. Deploy the production build only after the legacy cutover gate is satisfied; this guard will not allow legacy SQLite campaign access through the production UI.
+
 Browser-only campaigns are not automatically uploaded or discarded. The selector offers a private JSON export of existing IndexedDB campaigns. The earlier tab-only records are separately exportable. Explicit server import, backup restore UI, revision migration and offline synchronization remain future work. Existing campaigns from a replaced publication remain exportable but cannot be opened with a different revision. Do not clear browser data until exported. No silent migration or inferred outcomes.
 
 ## Verification
