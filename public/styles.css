@@ -135,3 +135,6 @@ footer { margin: 37px 0 0; padding-top: 17px; border-top: 1px solid var(--line);
 .gm-local-roll { display:flex; align-items:flex-start; flex-wrap:wrap; gap:.4rem; margin:.5rem 0; }
 @media(max-width:1000px){.gm-node-panels{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:720px){.gm-layout{grid-template-columns:minmax(0,1fr)}.gm-layout .degree-choice{grid-template-columns:minmax(0,1fr)}}
+
+.gm-layout .gm-map-pin { position:absolute; transform:translate(-50%,-50%); min-width:1.4rem; height:1.4rem; display:grid; place-items:center; border:1px solid #205b46; border-radius:50%; color:#205b46; background:white; font-weight:bold; margin:0; padding:0 .2rem; line-height:1; }
+.gm-map-current-pin { z-index:1; }
