@@ -70,6 +70,87 @@ try {
   assert.equal(narration.feedback, "AMBA speech audio is unavailable.");
   console.log("PASS: sanitized content, private markers, exact voice and passage, checkbox fallback and TTS error");
 
+  // EWR-03: explicit titles, privacy boundaries and cancellation races.
+  const speech = await page.evaluate(async () => {
+    const host = document.querySelector("#narrative");
+    host.replaceChildren();
+    const titles = ["Arrival at the spring", "The warning against fire", "Passage granted", "If the order is provoked", "After the Shades withdraw", "When the cache is found"];
+    const bodyHtml = '<h2>Hollow</h2><p>Read only if the party agrees.</p>' +
+      '<p><strong>Read aloud — unmarked</strong></p><p><em>Unmarked prose.</em></p>' +
+      '<div class="read-summary">GM summary</div><div class="boxed-text">Generic box</div>' +
+      '<div class="gm-only"><div class="readaloud">Private passage</div></div>' +
+      '<div class="designer-note"><div class="read-aloud">Private designer passage</div></div>' +
+      '<div class="amba-md-descriptive"><h5>' + titles[0] + '</h5><p>Welcome.<br>Step closer.</p>' +
+      '<div class="amba-md-note"><div class="readaloud">Private note.</div></div>' +
+      '<aside class="designer-note">Design secret.</aside><address hidden>Hidden secret.</address>' +
+      '<span aria-hidden="true">Hidden hint.</span><p>Look at the spring.</p></div>' +
+      '<div class="read-aloud"><p><strong>Read aloud — ' + titles[1] + '</strong></p><p>No flame.</p></div>' +
+      titles.slice(2).map((title, i) => '<div class="readaloud"><h5>' + title + '</h5><p>Passage ' + i + '.</p></div>').join("") +
+      '<div class="read-aloud"><div class="gm-note">Only private text.</div></div>' +
+      '<div class="read-aloud"><p>' + "x".repeat(8001) + '</p></div>';
+    const content = window.renderPublishedContent(host, { title: "Hollow", bodyHtml });
+    const media = window.createMediaControls();
+    media.enter("hollow");
+    const requests = [], audio = [];
+    const originalAudio = window.Audio, originalFetch = window.fetch;
+    const originalRevoke = URL.revokeObjectURL.bind(URL);
+    const revoked = [];
+    URL.revokeObjectURL = value => { revoked.push(value); originalRevoke(value); };
+    window.Audio = class extends EventTarget {
+      constructor(src) { super(); this.src = src; this.paused = false; audio.push(this); }
+      play() { return Promise.resolve(); }
+      pause() { this.paused = true; }
+    };
+    window.fetch = (url, options) => new Promise(resolve => requests.push({ url, signal: options.signal, body: JSON.parse(options.body), resolve }));
+    try {
+      media.decorateNarrative(content);
+      const bars = [...content.querySelectorAll(".gm-read-aloud-controls")];
+      const buttons = bars.map(bar => bar.querySelector("button"));
+      const labels = bars.map(bar => bar.querySelector(".gm-read-aloud-title").textContent);
+      const globalStop = [...host.querySelectorAll("button")].find(b => b.textContent === "Stop narration");
+      const selector = host.querySelector("select");
+      const tick = () => new Promise(resolve => setTimeout(resolve, 0));
+      const respond = request => request.resolve(new Response(new Blob(["audio"], { type: "audio/mpeg" }), { headers: { "Content-Type": "audio/mpeg" } }));
+      const initial = requests.length === 0 && globalStop.disabled;
+      const originalVisible = content.textContent.includes("Private note.") && content.textContent.includes("Design secret.") && content.textContent.includes("Read only if the party agrees.");
+      buttons[0].click();
+      const loading = bars[0].dataset.narrationState === "loading" && !globalStop.disabled;
+      buttons[1].click();
+      const cancelled = requests[0].signal.aborted && bars[0].dataset.narrationState === "idle";
+      respond(requests[0]); await tick();
+      const staleIgnored = audio.length === 0 && bars[1].dataset.narrationState === "loading";
+      respond(requests[1]); await tick(); await tick();
+      const playing = audio.length === 1 && bars[1].dataset.narrationState === "playing" && !globalStop.disabled;
+      globalStop.click();
+      const stopped = audio[0].paused && revoked.length === 1 && globalStop.disabled && bars[1].dataset.narrationState === "idle";
+      buttons[2].click();
+      selector.value = "en-GB-SoniaNeural"; selector.dispatchEvent(new Event("change"));
+      const voiceCancelled = requests[2].signal.aborted && globalStop.disabled;
+      respond(requests[2]); await tick();
+      buttons[3].click();
+      const voiceUsed = requests[3].body.voiceId === "en-GB-SoniaNeural";
+      respond(requests[3]); await tick(); await tick();
+      audio.at(-1).dispatchEvent(new Event("ended"));
+      const ended = globalStop.disabled && bars[3].dataset.narrationState === "idle";
+      buttons[4].click();
+      media.enter("other");
+      const navigationCancelled = requests[4].signal.aborted && globalStop.disabled;
+      respond(requests[4]); await tick();
+      buttons[6].click();
+      const tooLong = buttons[6].disabled && requests.length === 5 && bars[6].textContent.includes("8,000 characters");
+      return { labels, count: bars.length, originalVisible, initial, loading, cancelled, staleIgnored, playing, stopped, voiceCancelled, voiceUsed, ended, navigationCancelled, tooLong,
+        payloads: requests.map(r => r.body.text), accessible: buttons[0].getAttribute("aria-label") === "Play " + titles[0] };
+    } finally {
+      media.stop(); window.Audio = originalAudio; window.fetch = originalFetch; URL.revokeObjectURL = originalRevoke;
+    }
+  });
+  assert.equal(speech.count, 7, "six eligible passages and one over-limit passage");
+  assert.deepEqual(speech.labels, ["Arrival at the spring", "Read aloud — The warning against fire", "Passage granted", "If the order is provoked", "After the Shades withdraw", "When the cache is found", "Read-aloud 7"]);
+  assert.deepEqual(speech.payloads, ["Welcome. Step closer. Look at the spring.", "No flame.", "Passage 0.", "Passage 1.", "Passage 2."]);
+  for (const key of ["originalVisible", "initial", "loading", "cancelled", "staleIgnored", "playing", "stopped", "voiceCancelled", "voiceUsed", "ended", "navigationCancelled", "tooLong", "accessible"]) assert.equal(speech[key], true, key);
+  assert.deepEqual(errors, []);
+  console.log("PASS: explicit narration titles, privacy filtering, over-limit fallback, single playback, stale responses, voice and navigation cancellation");
+
   const view = await page.evaluate(() => {
     const host = document.querySelector("#viewer");
     const narrative = document.querySelector("#narrative");
