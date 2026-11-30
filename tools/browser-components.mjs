@@ -83,7 +83,10 @@ try {
       '<div class="amba-md-descriptive"><h5>' + titles[0] + '</h5><p>Welcome.<br>Step closer.</p>' +
       '<div class="amba-md-note"><div class="readaloud">Private note.</div></div>' +
       '<aside class="designer-note">Design secret.</aside><address hidden>Hidden secret.</address>' +
-      '<span aria-hidden="true">Hidden hint.</span><p>Look at the spring.</p></div>' +
+      '<span aria-hidden="true">Hidden hint.</span><span class="GM-ONLY">Uppercase secret.</span>' +
+      '<span style="display: none !important">Display secret.</span><span style="visibility:hidden">Visibility secret.</span>' +
+      '<span style="content-visibility:hidden">Content secret.</span><span inert>Inert secret.</span>' +
+      '<p>Look at the spring.</p></div>' +
       '<div class="read-aloud"><p><strong>Read aloud — ' + titles[1] + '</strong></p><p>No flame.</p></div>' +
       titles.slice(2).map((title, i) => '<div class="readaloud"><h5>' + title + '</h5><p>Passage ' + i + '.</p></div>').join("") +
       '<div class="read-aloud"><div class="gm-note">Only private text.</div></div>' +
@@ -150,6 +153,46 @@ try {
   for (const key of ["originalVisible", "initial", "loading", "cancelled", "staleIgnored", "playing", "stopped", "voiceCancelled", "voiceUsed", "ended", "navigationCancelled", "tooLong", "accessible"]) assert.equal(speech[key], true, key);
   assert.deepEqual(errors, []);
   console.log("PASS: explicit narration titles, privacy filtering, over-limit fallback, single playback, stale responses, voice and navigation cancellation");
+
+  // Inline and interactive markers must not introduce nested controls.
+  const inlineNarration = await page.evaluate(async () => {
+    const host = document.querySelector("#narrative");
+    host.replaceChildren();
+    let consulted = 0;
+    const content = window.renderPublishedContent(host, { title: "Inline", bodyHtml:
+      '<p class="read-aloud">An authored paragraph.</p><p><span class="readaloud">An authored span.</span></p>' +
+      '<a class="read-aloud" href="/m/example">Reference label</a>' +
+      '<a href="/m/example"><span class="read-aloud">Nested reference</span></a>' +
+      '<details><summary class="read-aloud">Disclosure title</summary><p>Body</p></details>' +
+      '<label class="read-aloud">Checklist label<input type="checkbox"></label>'
+    }, { resolveReference: () => ({ kind: "internal", id: "reference" }), openReference: () => consulted++ });
+    const media = window.createMediaControls();
+    const requests = [];
+    const originalFetch = window.fetch;
+    window.fetch = async (_url, options) => {
+      requests.push(JSON.parse(options.body).text);
+      return new Response("unavailable", { status: 502 });
+    };
+    try {
+      media.enter("inline");
+      media.decorateNarrative(content);
+      media.decorateNarrative(content);
+      const bars = [...content.querySelectorAll(".gm-read-aloud-controls")];
+      for (const bar of bars) {
+        bar.querySelector("button").click();
+        await new Promise(resolve => setTimeout(resolve, 0));
+      }
+      const noNestedControls = !content.querySelector("button button,a button,summary button,label button,p > div,span > div");
+      const consultedBefore = consulted;
+      content.querySelector(".gm-reference-link").click();
+      return { count: bars.length, toolbarCount: host.querySelectorAll(".gm-voice-toolbar").length,
+        noNestedControls, consultedBefore, consulted, requests };
+    } finally { media.stop(); window.fetch = originalFetch; }
+  });
+  assert.deepEqual(inlineNarration, { count: 2, toolbarCount: 1, noNestedControls: true, consultedBefore: 0, consulted: 1,
+    requests: ["An authored paragraph.", "An authored span."] });
+  assert.deepEqual(errors, []);
+  console.log("PASS: valid inline narration controls, idempotent decoration and interactive reference isolation");
 
   const view = await page.evaluate(() => {
     const host = document.querySelector("#viewer");

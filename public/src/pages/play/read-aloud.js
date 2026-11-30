@@ -10,6 +10,11 @@ export const PRIVATE_CLASSES = ["gm-only", "gm-note", "secret", "spoiler", "gm",
 const selectorFor = classes => classes.map(name => "." + name).join(",");
 const readSelector = selectorFor(READ_ALOUD_CLASSES);
 const privateSelector = selectorFor(PRIVATE_CLASSES);
+// Never place a second button inside a reference, disclosure summary or label.
+// Markers on those elements remain readable without a narration action.
+const interactiveSelector = "a,button,summary,label,input,select,textarea,[contenteditable],[role=button],[role=link]";
+const passageTags = new Set("article section aside header div span p blockquote strong em b i small li dd dt figure figcaption td th".split(" "));
+const mounted = new WeakSet();
 const normalize = text => text.replace(/\s+/g, " ").trim();
 export const SPEECH_LIMIT = 8000;
 
@@ -32,7 +37,7 @@ export function collectReadAlouds(content) {
   if (!content) return [];
   const result = [];
   for (const passage of content.querySelectorAll(readSelector)) {
-    if (passage.closest(privateSelector) || passage.parentElement?.closest(readSelector)) continue;
+    if (!passageTags.has(passage.localName) || passage.closest(privateSelector + "," + interactiveSelector) || passage.parentElement?.closest(readSelector)) continue;
     const clone = passage.cloneNode(true);
     clone.querySelectorAll(privateSelector + ",.gm-read-aloud-controls,input,select,textarea").forEach(node => node.replaceWith(" "));
     const first = clone.firstElementChild;
@@ -52,8 +57,10 @@ export function collectReadAlouds(content) {
 
 /** Presentation only; the single playback owner remains media-controls. */
 export function mountReadAlouds(content, { voices, getVoice, changeVoice, toggle, stop }) {
+  if (!content || mounted.has(content)) return;
   const passages = collectReadAlouds(content);
   if (!passages.length) return;
+  mounted.add(content);
   const toolbar = element("div"); toolbar.className = "gm-voice-toolbar";
   toolbar.setAttribute("role", "group"); toolbar.setAttribute("aria-label", "Read-aloud narration");
   const select = element("select");
@@ -70,7 +77,8 @@ export function mountReadAlouds(content, { voices, getVoice, changeVoice, toggle
   toolbar.append(element("strong", "Read-alouds (" + passages.length + ")"), select, stopAll, now);
   content.before(toolbar);
   for (const { passage, title, text } of passages) {
-    const bar = element("div"); bar.className = "gm-read-aloud-controls";
+    // Phrasing content is valid inside both paragraph and inline markers.
+    const bar = element("span"); bar.className = "gm-read-aloud-controls";
     bar.setAttribute("role", "group"); bar.setAttribute("aria-label", title);
     const name = element("strong", title); name.className = "gm-read-aloud-title";
     const status = element("span"); status.setAttribute("role", "status");

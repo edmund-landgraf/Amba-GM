@@ -28,10 +28,12 @@ export function renderPublishedContent(page, data, options = {}) {
       if (name === "amba-md-descriptive") child.classList.add("gm-read-aloud", "amba-md-descriptive");
       if (name === "amba-md-gm") child.classList.add("gm-only");
       if (READ_ALOUD_CLASSES.includes(name)) child.classList.add("gm-read-aloud", name);
-      if (PRIVATE_CLASSES.includes(name)) child.classList.add("gm-only", name);
+      if (PRIVATE_CLASSES.includes(name.toLowerCase())) child.classList.add("gm-only", name.toLowerCase());
     }
     // Hidden authored text remains visible to the GM, but is never spoken.
-    if (node.hasAttribute("hidden") || node.getAttribute("aria-hidden")?.toLowerCase() === "true")
+    if (node.hasAttribute("hidden") || node.hasAttribute("inert") || node.getAttribute("aria-hidden")?.trim().toLowerCase() === "true" ||
+        node.style?.display === "none" || ["hidden", "collapse"].includes(node.style?.visibility) ||
+        node.style?.contentVisibility === "hidden")
       child.classList.add("gm-only");
   }
   function copy(parent, nodes) {
