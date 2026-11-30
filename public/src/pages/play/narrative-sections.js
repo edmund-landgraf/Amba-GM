@@ -5,7 +5,7 @@ import { element, button } from "../../components/dom.js";
 export function planNarrativeSections(entries) {
   if (!Array.isArray(entries)) return null;
   const headings = entries.flatMap((entry, index) => entry?.level ? [{ ...entry, index }] : []);
-  if (headings.length < 2 || headings.some(h => !Number.isInteger(h.level) || h.level < 1 || h.level > 6 || !h.label?.trim() || h.unsafe)) return null;
+  if (headings.length < 2 || headings.some(h => !Number.isInteger(h.level) || h.level < 1 || h.level > 6 || (typeof h.label !== "string" || !h.label.trim()) || h.unsafe)) return null;
   // A single leading title may precede the repeated section level. All
   // headings of a higher level must be in the preamble, not interleaved.
   for (let level = Math.min(...headings.map(h => h.level)); level <= 6; level++) {
@@ -60,6 +60,8 @@ export function mountNarrativeSections(content, state = {}) {
   const found = findSectionRoot(content);
   if (!found) return null;
   const { container, nodes, plan } = found;
+  const token = Symbol("narrative mount");
+  state.mountToken = token;
   const toolbar = element("div");
   toolbar.className = "gm-narrative-navigation";
   toolbar.setAttribute("role", "group");
@@ -77,6 +79,7 @@ export function mountNarrativeSections(content, state = {}) {
   let selected = Number.isInteger(state.selected) && state.selected >= 0 && state.selected < plan.length ? state.selected : 0;
   select.value = String(selected);
   function remember() {
+    if (state.mountToken !== token) return;
     if (!full && details.length) expanded = new Set(details.flatMap((d, i) => d.open ? [i] : []));
     state.expanded = [...expanded];
     state.selected = selected;
