@@ -30,6 +30,7 @@ export function mountPreparedDialogue(content) {
     mounted.add(table);
     const wrapper = element("div");
     wrapper.className = "gm-prepared-dialogue";
+    for (const name of table.classList) wrapper.classList.add(name);
     const toolbar = element("div");
     toolbar.className = "gm-dialogue-toolbar";
     const label = element("strong", "Prepared dialogue (" + data.length + ")");
@@ -46,6 +47,7 @@ export function mountPreparedDialogue(content) {
       for (const name of question.classList) summary.classList.add(name);
       for (const name of answer.classList) response.classList.add(name);
       for (const name of row.classList) detail.classList.add(name);
+      for (const name of row.parentElement.classList) detail.classList.add(name);
       detail.append(summary, response);
       list.append(detail);
       return { question, answer, summary, response };

@@ -27,7 +27,7 @@ export function createArtifactViewer(snapshot, index, readerUrl, { renderChecks 
     if (prior) Object.assign(state, prior);
     else { state.consulting = false; state.documentId = null; }
     paint();
-    host.querySelector(".gm-npc-list button, .gm-artifact-tabs button[aria-pressed=true]")?.focus({ preventScroll: true });
+    (host.querySelector(".gm-npc-list button") || host.querySelector(".gm-artifact-tabs button[aria-pressed=true]"))?.focus({ preventScroll: true });
   }
   function listLinks(parent, title, ids) {
     if (!ids.length) return;

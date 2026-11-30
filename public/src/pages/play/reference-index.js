@@ -38,7 +38,7 @@ export function createReferenceIndex(snapshot, index, resolveReference) {
       const label = (anchor.textContent || "").trim();
       if (link.kind === "internal" && link.id !== id) {
         targets.set(link.id, label);
-      } else if (link.kind === "unavailable" && /\\/m\\/[^/]+\\/npc\\/[^/?#]+(?:[/?#]|$)/i.test(anchor.getAttribute("href") || "")) {
+      } else if (link.kind === "unavailable" && /\/m\/[^/]+\/npc\/[^/?#]+(?:[/?#]|$)/i.test(anchor.getAttribute("href") || "")) {
         const missing = unavailableNpcs.get(id) || new Set();
         missing.add(label || "NPC reference");
         unavailableNpcs.set(id, missing);
