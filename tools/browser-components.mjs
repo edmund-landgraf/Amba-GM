@@ -137,6 +137,92 @@ try {
   assert.match(view.firstResult, /^(1 — Quiet water|2 — Crab) \(not recorded\)$/);
   assert.deepEqual(errors, []);
   console.log("PASS: inherited map, pin consultation, three challenges, canonical checks, independent rolls, references/backlinks and retained narrative");
+  await page.evaluate(async ([workspaceUrl, campaignUrl]) => {
+    const { openWorkspace } = await import(workspaceUrl);
+    const { newCampaign, changeCampaign } = await import(campaignUrl);
+    // The fixture document has no HTTPS origin. Supply test-only IDs if the
+    // browser does not expose secure-context randomUUID here.
+    let sequence = 0;
+    if (!crypto.randomUUID) crypto.randomUUID = () => "fixture-" + (++sequence);
+    window.confirm = () => true;
+    const snapshot = { moduleId: "module", revision: "r1", contractVersion: 2,
+      tree: [{ id: "module", pageId: "module", kind: "module", title: "Adventure", children: [
+        { kind: "section", typeKey: "acts", children: [{ id: "act", pageId: "act", kind: "container", typeKey: "act", title: "Act", children: [
+          { id: "scene", pageId: "scene", kind: "container", typeKey: "scene", title: "Scene", children: [
+            { id: "room", pageId: "room", kind: "container", typeKey: "encounter", title: "Room", children: [
+              { id: "note", pageId: "note", kind: "narrative", title: "Room note" },
+              { id: "challenge", pageId: "challenge", kind: "artifact", typeKey: "challenge", title: "Challenge document" },
+            ] },
+          ] },
+        ] }] }, { id: "pc", pageId: "pc", kind: "pc", title: "Kota" },
+      ] }], pages: {
+        module: { title: "Adventure", bodyHtml: "<p>Adventure overview</p>" }, act: { title: "Act", bodyHtml: "<p>Act guidance</p>" },
+        scene: { title: "Scene", bodyHtml: "<p>Scene guidance</p>" }, room: { title: "Room", bodyHtml: "<p>Room guidance</p>", challenges: [{ id: "check", title: "Room check", check: { dc: 16, skills: ["Nature"] }, degrees: { success: "It opens.", failure: "It stays shut." } }] },
+        note: { title: "Room note", bodyHtml: "<p>Legacy narrative</p>" }, challenge: { title: "Challenge document", bodyHtml: "<p>Full challenge</p>", typeKey: "challenge" }, pc: { title: "Kota", bodyHtml: "" },
+      } };
+    let now = Date.parse("2026-11-30T00:00:00Z");
+    const timestamp = () => new Date(++now).toISOString();
+    let records = newCampaign([], { id: "campaign", name: "Fixture campaign", revision: snapshot.revision, now: timestamp() }).campaigns;
+    records = changeCampaign(records, { id: "campaign", expectedVersion: records[0].version, revision: snapshot.revision, now: timestamp(), command: { type: "setParty", partyPcIds: ["pc"] } }).campaigns;
+    window.fixtureWrites = [];
+    window.fixtureFailPosition = false;
+    window.fixtureCampaign = () => records[0];
+    const store = { change: async operation => {
+      if (window.fixtureFailPosition && operation.command.type === "position") throw new Error("Fixture position save rejected.");
+      const result = changeCampaign(records, { ...operation, now: timestamp() });
+      records = result.campaigns;
+      window.fixtureWrites.push(operation.command);
+      return result.campaign;
+    } };
+    document.body.replaceChildren();
+    const app = document.createElement("main"); app.id = "app";
+    const anchor = document.createElement("div"); app.append(anchor); document.body.append(app);
+    openWorkspace(snapshot, "Adventure", records[0], store, () => {}, "https://amba.example/syndicate/full", anchor);
+  }, [moduleUrl("pages/play/index.js"), moduleUrl("domain/campaigns.js")]);
+  const button = name => page.getByRole("button", { name, exact: true });
+  const nav = page.getByRole("navigation", { name: "Story acts" });
+  const heading = name => page.locator(".gm-layout > article").getByRole("heading", { name, exact: true });
+  assert.equal(await nav.locator('[aria-current="page"]').textContent(), "Adventure (0)");
+  await button("Start session 1").click();
+  await button("End session 1").waitFor();
+  await page.getByRole("searchbox", { name: "Search published scenes" }).fill("Room");
+  await button("Room (1)").click();
+  await heading("Room").waitFor();
+  assert.equal(await nav.getByText("Room note", { exact: true }).count(), 0);
+  assert.equal(await nav.getByText("Challenge document", { exact: true }).count(), 0);
+  await button("Hide adventure tree").click();
+  assert.equal(await nav.isVisible(), false);
+  await button("Show adventure tree").click();
+  const divider = page.getByRole("separator", { name: "Resize adventure tree" });
+  await divider.focus(); await page.keyboard.press("End");
+  assert.equal(await divider.getAttribute("aria-valuenow"), "420");
+  await page.keyboard.press("Home"); assert.equal(await divider.getAttribute("aria-valuenow"), "180");
+  await button("Record published check").click();
+  await button("Kota").click();
+  await button("Success — It opens.").click();
+  await heading("Kota · Room check · Success").waitFor();
+  assert.equal(await page.evaluate(() => window.fixtureCampaign().outcomes[0].pageId), "room");
+  await page.getByRole("tab", { name: "History", exact: true }).click();
+  await heading("Kota · Room check · Success").waitFor();
+  await page.getByRole("tab", { name: "Run", exact: true }).click();
+  assert.equal(await nav.locator('[aria-current="page"]').count(), 1, "Run must restore its selected tree node");
+  await page.getByRole("searchbox", { name: "Search published scenes" }).fill("");
+  await button("Adventure (0)").click();
+  await heading("Adventure").waitFor();
+  await page.getByRole("tab", { name: "Campaign", exact: true }).click();
+  const cards = page.locator(".place-card");
+  assert.equal(await cards.count(), 2, "Root position and room outcome should both be visible");
+  await page.evaluate(() => { window.fixtureFailPosition = true; });
+  await cards.filter({ hasText: "Room" }).getByRole("button", { name: "Open in Run tab" }).click();
+  await page.getByText(/Fixture position save rejected/).waitFor();
+  await page.getByRole("tab", { name: "Run", exact: true }).click();
+  await heading("Adventure").waitFor();
+  assert.equal(await page.evaluate(() => window.fixtureCampaign().lastPageId), "module");
+  await button("End session 1").click();
+  await button("Start session 2").waitFor();
+  assert.equal(await page.evaluate(() => window.fixtureCampaign().sessions.length), 1);
+  assert.deepEqual(errors, []);
+  console.log("PASS: workspace container-only navigation, session, outcome identity, sidebar sizing, root history and failed position recovery");
 } finally {
   await browser.close();
 }
