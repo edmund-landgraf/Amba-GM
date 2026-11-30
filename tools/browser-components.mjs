@@ -32,6 +32,63 @@ try {
     Object.assign(window, renderer, media, viewer, published);
   }, ["pages/play/published-content.js", "pages/play/media-controls.js", "pages/play/artifact-viewer.js", "domain/published-adventure.js"].map(moduleUrl));
 
+  const context = await page.evaluate(async url => {
+    const { mountPreparedDialogue } = await import(url);
+    const host = document.querySelector("#narrative");
+    const viewerHost = document.querySelector("#viewer");
+    const ids = { room: "11111111-1111-4111-8111-111111111111", story: "22222222-2222-4222-8222-222222222222", npc: "33333333-3333-4333-8333-333333333333", npc2: "44444444-4444-4444-8444-444444444444", unrelated: "55555555-5555-4555-8555-555555555555", missing: "66666666-6666-4666-8666-666666666666" };
+    const moduleId = "77777777-7777-4777-8777-777777777777";
+    const href = id => "/m/" + moduleId + "/npc/" + id;
+    const questions = ["Who are you?", "Why allow us inside?", "What is the Ember Key?", "What if we need light?", "Have others come this way?", "Where is the entrance?", "Can you close the rift?", "What if we refuse?"];
+    const answers = questions.map((_, i) => "Authored reply " + (i + 1) + ".");
+    const dialogue = '<table><thead><tr><th>If the party asks…</th><th>The Shade replies…</th></tr></thead><tbody>' +
+      questions.map((q,i) => '<tr><td>'+q+'</td><td><em>'+answers[i]+'</em>'+(i===0?'<a href="'+href(ids.npc)+'">Veylan</a>':'')+'</td></tr>').join("")+'</tbody></table>';
+    const narrative = '<p><a href="'+href(ids.npc)+'">Veylan</a> <span class="amba-node-ref" data-node-id="'+ids.npc2+'">Sivra</span> <a href="'+href(ids.missing)+'">Missing Shade</a></p>'+dialogue+
+      '<table><tr><th>Roll</th><th>Result</th></tr><tr><td>1</td><td>Other</td></tr></table>'+
+      '<table><tr><th>Question</th><th>Answer</th></tr><tr><td colspan="2">Ambiguous</td></tr></table>';
+    const snapshot = {moduleId, tree: [{id:ids.room,kind:"container",title:"Hollow",children:[{id:ids.story,kind:"narrative",title:"Narrative"}]}, ...[ids.npc,ids.npc2,ids.unrelated].map(id=>({id,kind:"npc",title:id}))], pages:{
+      [ids.room]:{title:"Hollow",bodyHtml:'<div data-synd-content-id="'+ids.story+'">'+narrative+'</div>'},
+      [ids.story]:{title:"Narrative",bodyHtml:narrative},
+      [ids.npc]:{title:"Veylan",bodyHtml:"<p>Published senior Shade.</p>"},
+      [ids.npc2]:{title:"Sivra",bodyHtml:"<p>Published younger Shade.</p>"},
+      [ids.unrelated]:{title:"Unrelated NPC",bodyHtml:"<p>Not here.</p>"}
+    }};
+    const index = window.indexPublishedAdventure(snapshot);
+    const viewer = window.createArtifactViewer(snapshot,index,"https://amba.example/syndicate/token");
+    const content = window.renderPublishedContent(host,snapshot.pages[ids.room],viewer.narrativeOptions(ids.room));
+    mountPreparedDialogue(content); mountPreparedDialogue(content);
+    viewer.mount(viewerHost,ids.room);
+    const npcTab = [...viewerHost.querySelectorAll("button")].find(b=>b.textContent==="NPCs (2)");
+    npcTab?.click();
+    const names = [...viewerHost.querySelectorAll(".gm-npc-list button")].map(b=>b.textContent);
+    const missing = viewerHost.textContent.includes("Missing Shade — unavailable in this publication");
+    viewerHost.querySelector(".gm-npc-list button")?.click();
+    const profile = viewerHost.textContent.includes("Published senior Shade.");
+    viewerHost.querySelector(".gm-reference-back")?.click();
+    const returned = viewerHost.querySelector(".gm-npc-list") !== null;
+    const wrap = content.querySelector(".gm-prepared-dialogue");
+    const details = [...wrap.querySelectorAll(".gm-dialogue-questions > details")];
+    details.forEach(d=>d.open=true);
+    const exactQuestions = details.map(d=>d.querySelector("summary").textContent);
+    const exactAnswers = details.map(d=>d.querySelector(".gm-dialogue-answer em").textContent);
+    details[0].querySelector(".gm-reference-link").click();
+    const dialogueLink = viewerHost.textContent.includes("Published senior Shade.");
+    const toggle = wrap.querySelector(".gm-dialogue-toolbar button");
+    toggle.click();
+    const original = !wrap.querySelector("table").hidden && [...wrap.querySelectorAll("tbody td em")].map(e=>e.textContent).join("|")===answers.join("|");
+    toggle.click();
+    const result={names,missing,profile,returned,dialogueLink,exactQuestions,exactAnswers,questions,answers,original,count:content.querySelectorAll(".gm-prepared-dialogue").length,allExpanded:details.every(d=>d.open)};
+    host.replaceChildren(); viewerHost.replaceChildren();
+    return result;
+  }, moduleUrl("pages/play/prepared-dialogue.js"));
+  assert.deepEqual(context.names, ["Veylan","Sivra"]);
+  assert.deepEqual(context.exactQuestions, context.questions);
+  assert.deepEqual(context.exactAnswers, context.answers);
+  for (const key of ["missing","profile","returned","dialogueLink","original","allExpanded"]) assert.equal(context[key],true,key);
+  assert.equal(context.count,1);
+  assert.deepEqual(errors,[]);
+  console.log("PASS: contextual published NPCs, unavailable references, eight exact dialogue replies and original table fallback");
+
   const narration = await page.evaluate(async () => {
     const host = document.querySelector("#narrative");
     const requests = [];

@@ -1,6 +1,7 @@
 import { element } from "../../components/dom.js";
 import { renderPublishedContent } from "./published-content.js";
 import { mountNarrativeSections } from "./narrative-sections.js";
+import { mountPreparedDialogue } from "./prepared-dialogue.js";
 
 /** Compose the current Run surface; navigation and campaign mutations remain outside. */
 export function renderEncounterView(data, id, { media, viewer, sectionState }) {
@@ -14,6 +15,7 @@ export function renderEncounterView(data, id, { media, viewer, sectionState }) {
   media.render(read, data);
   const narrative = renderPublishedContent(read, data, { ...viewer.narrativeOptions(id), hideArt: true });
   media.decorateNarrative(narrative);
+  mountPreparedDialogue(narrative);
   mountNarrativeSections(narrative, sectionState);
   const actions = element("section");
   actions.className = "gm-mechanics-pane";

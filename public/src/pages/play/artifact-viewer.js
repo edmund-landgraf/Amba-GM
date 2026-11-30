@@ -2,11 +2,12 @@ import { element, button } from "../../components/dom.js";
 import { artifactContext, groupArtifacts, effectiveType, classifyReference, safeMediaUrl, randomTableRows } from "../../domain/artifact-context.js";
 import { renderPublishedContent } from "./published-content.js";
 import { createReferenceIndex } from "./reference-index.js";
+import { mountPreparedDialogue } from "./prepared-dialogue.js";
 
 export function createArtifactViewer(snapshot, index, readerUrl, { renderChecks } = {}) {
   const baseUrl = new URL(window.AMBA_GM_CONFIG?.apiBaseUrl || "/api/v1", location.href).origin;
   const resolveReference = (href, nodeId) => classifyReference(href, nodeId, snapshot, readerUrl, baseUrl);
-  const { references, backlinks, breadcrumb, narrativeIdsByOwner } = createReferenceIndex(snapshot, index, resolveReference);
+  const { references, backlinks, breadcrumb, narrativeIdsByOwner, contextualNpcs } = createReferenceIndex(snapshot, index, resolveReference);
 
   // The selected document and back stack are purely view state, scoped per
   // play location. Viewing a document never invokes a campaign mutation.
@@ -19,12 +20,14 @@ export function createArtifactViewer(snapshot, index, readerUrl, { renderChecks 
     state.documentId = id;
     state.consulting = true;
     paint();
+    host.querySelector(".gm-reference-back")?.focus({ preventScroll: true });
   }
   function back() {
     const prior = state.back.pop();
     if (prior) Object.assign(state, prior);
     else { state.consulting = false; state.documentId = null; }
     paint();
+    host.querySelector(".gm-npc-list button, .gm-artifact-tabs button[aria-pressed=true]")?.focus({ preventScroll: true });
   }
   function listLinks(parent, title, ids) {
     if (!ids.length) return;
@@ -113,6 +116,7 @@ export function createArtifactViewer(snapshot, index, readerUrl, { renderChecks 
     if (breadcrumb.has(id)) parent.append(element("small", breadcrumb.get(id)));
     if (entry?.data?.broken || page.metadata?.shortcutBroken) parent.append(element("p", "The published shortcut target is missing."));
     const content = renderPublishedContent(parent, page, { baseUrl, resolveReference, openReference });
+    mountPreparedDialogue(content);
     if (!content && !page.artUrl) parent.append(element("p", "No published document body."));
     const type = entry && effectiveType(entry);
     if (type === "random_table") decorateRandomTables(content, payload);
@@ -140,7 +144,8 @@ export function createArtifactViewer(snapshot, index, readerUrl, { renderChecks 
     const checks = index.getPage(locationId)?.challenges || [];
     // Keep the existing container checkpoint identity available even if
     // an equivalent artifact also has extracted checkpoints.
-    const tabs = [...groups, ...(checks.length ? [{ key: "checks", title: "Checks", items: [] }] : []),
+    const npcs = contextualNpcs(locationId);
+    const tabs = [...groups, ...(npcs.ids.length || npcs.unavailable.length ? [{ key: "npcs", title: "NPCs", items: npcs.ids }] : []), ...(checks.length ? [{ key: "checks", title: "Checks", items: [] }] : []),
       { key: "references", title: "References", items: [] }];
     if (!tabs.some(tab => tab.key === state.group)) state.group = tabs.find(tab => tab.key === "map")?.key ?? tabs.find(tab => tab.key === "challenge")?.key ?? tabs.find(tab => tab.key === "checks")?.key ?? tabs[0].key;
     const bar = element("div");
@@ -164,9 +169,24 @@ export function createArtifactViewer(snapshot, index, readerUrl, { renderChecks 
     host.append(body);
     if (state.group === "references") {
       if (state.consulting && state.documentId) {
-        body.append(button("Back to references", back));
+        const previous = state.back.at(-1);
+        const backButton = button(previous?.group === "npcs" ? "Back to NPCs" : "Back to references", back);
+        backButton.className = "gm-reference-back";
+        body.append(backButton);
         showDocument(body, state.documentId);
       } else showReferences(body, locationId, true);
+      return;
+    }
+    if (state.group === "npcs") {
+      const list = element("div");
+      list.className = "gm-npc-list";
+      listLinks(list, "NPCs at this location", npcs.ids);
+      for (const label of npcs.unavailable) {
+        const row = element("p", label + " — unavailable in this publication");
+        row.className = "gm-reference-unavailable";
+        list.append(row);
+      }
+      body.append(list);
       return;
     }
     if (state.group === "checks") {
