@@ -10,6 +10,7 @@ export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exi
   let busy = false;
   let currentId = null;
   let activeTab = "run";
+  const selectedChecks = new Map();
   let closed = false;
   const root = element("section");
   root.className = "gm-workspace";
@@ -216,20 +217,38 @@ export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exi
     const columns = element("div");
     columns.className = "gm-node-panels";
     const read = element("section");
-    read.append(element("h3", "At a glance"));
-    const chips = element("p");
-    chips.className = "gm-chips";
-    const challengeCount = data.challenges?.length || 0;
-    chips.append(
-      Object.assign(element("span", "Narrative"), { className: "chip" }),
-      Object.assign(element("span", challengeCount + " challenge" + (challengeCount === 1 ? "" : "s")), { className: "chip" }),
-    );
-    read.append(chips);
+    read.className = "gm-narrative-pane";
+    read.append(element("h3", "GM narrative"));
     renderPublishedContent(read, data);
-    read.append(element("p", "Published material only — no authoring controls."));
     const actions = element("section");
-    actions.append(element("h3", "Record what happened"));
-    for (const table of data.challenges || []) {
+    actions.className = "gm-mechanics-pane";
+    const checks = data.challenges || [];
+    actions.append(element("h3", "Checks and outcomes"));
+    if (checks.length > 1) {
+      const selector = element("div");
+      selector.className = "gm-check-selector";
+      selector.setAttribute("role", "group");
+      selector.setAttribute("aria-label", "Choose authored check");
+      const selected = checks.findIndex(table => table.id === selectedChecks.get(id));
+      const selectedIndex = selected < 0 ? 0 : selected;
+      const blocks = [];
+      const controls = [];
+      const select = index => {
+        selectedChecks.set(id, checks[index].id);
+        blocks.forEach((block, i) => { block.hidden = i !== index; });
+        controls.forEach((control, i) => control.setAttribute("aria-pressed", String(i === index)));
+      };
+      checks.forEach((table, index) => {
+        const control = button(table.title, () => select(index));
+        control.setAttribute("aria-pressed", String(index === selectedIndex));
+        selector.append(control);
+        controls.push(control);
+      });
+      actions.append(selector);
+      actions.gmCheckBlocks = blocks;
+      actions.gmSelectedIndex = selectedIndex;
+    }
+    for (const [checkIndex, table] of checks.entries()) {
       const block = element("section");
       block.className = "challenge-block";
       block.append(element("h4", table.title), element("p", [...(table.check.skills || []), "DC " + (table.check.dcLabel || table.check.dc)].join(" · ")));
@@ -243,9 +262,7 @@ export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exi
         block.append(accepted);
       }
       for (const degree of availableDegrees(table)) {
-        const row = element("div");
-        row.className = "degree-row";
-        const accept = button(degreeLabels[degree], () => {
+        const accept = button("", () => {
           const session = activeSession(campaign);
           if (!session || busy) return;
           const actor = pcs.get(selectedPc) || "Party";
@@ -256,9 +273,10 @@ export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exi
           });
         });
         accept.disabled = !activeSession(campaign);
-        accept.classList.add("degree-btn");
-        row.append(accept, element("p", table.degrees[degree]));
-        block.append(row);
+        accept.classList.add("degree-choice");
+        accept.setAttribute("aria-label", degreeLabels[degree]);
+        accept.append(element("strong", degreeLabels[degree]), element("span", table.degrees[degree]));
+        block.append(accept);
       }
       const dispositions = element("div");
       dispositions.className = "degree-row";
@@ -279,12 +297,22 @@ export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exi
         dispositions.append(control);
       }
       block.append(dispositions);
+      if (actions.gmCheckBlocks) {
+        actions.gmCheckBlocks.push(block);
+        block.hidden = checkIndex !== actions.gmSelectedIndex;
+      }
       actions.append(block);
     }
-    if (!data.challenges?.length) actions.append(element("p", "This node has no authored challenge buttons."));
+    if (!checks.length) actions.append(element("p", "No authored checks available."));
+    const history = element("details");
+    history.className = "gm-check-history";
+    const count = campaign.outcomes.filter(item => item.pageId === id).length;
+    history.open = count > 0;
+    history.append(element("summary", "Challenge log (" + count + ")"));
     const log = element("section");
     renderHistory(log, id);
-    actions.append(log);
+    history.append(log);
+    actions.append(history);
     columns.append(read, actions);
     fillPage(data.title, ...heading, columns);
     feedback.textContent = "";
