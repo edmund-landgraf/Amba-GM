@@ -8,11 +8,13 @@ AMBA remains the authoring and publishing system. AMBA GM reads its module list 
 
 The first screen connects with the browser's existing AMBA sign-in, loads the same draft-and-published module list used by AMBA's module picker, and opens a lightweight GM module overview.
 
-The app uses a small Node 22.13+ HTTP server with a private SQLite campaign database:
+The app uses a small Node 22.13+ HTTP server. Production campaign persistence is AMBA PostgreSQL through a stateless GM proxy; SQLite is for explicit local development only:
 
 ```sh
 npm run dev
 ```
+
+Run verification locally using `node tools/local-ci.mjs` (with Playwright and Chromium installed locally). GitHub Actions is not authorized. The explicit `--skip-browser` option reports partial verification only.
 
 Configure the AMBA API origin in `public/config.js`. Cross-origin session access requires credentialed CORS from AMBA for the GM app's exact origin.
 

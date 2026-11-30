@@ -1,13 +1,18 @@
 // Browser smoke against a disposable, mocked AMBA publication; no production calls.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { createServer } from "node:net";
 import { chromium } from "playwright";
 import { createHmac } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const origin = "http://127.0.0.1:3010";
+const probe = createServer();
+await new Promise((resolve, reject) => probe.once("error", reject).listen(0, "127.0.0.1", resolve));
+const port = probe.address().port;
+await new Promise(resolve => probe.close(resolve));
+const origin = "http://127.0.0.1:" + port;
 const moduleId = "module-smoke";
 const revision = "2026-11-27T00:00:00Z";
 const snapshot = {
@@ -17,7 +22,8 @@ const snapshot = {
       children: [{ kind: "container", typeKey: "scene", title: "Scene 1", pageId: "scene1", children: [
         { kind: "container", typeKey: "encounter", title: "Shrine encounter", pageId: "enc1" }
       ] }] }] },
-    { kind: "pc", title: "Kota", pageId: "pc1" }
+    { kind: "pc", title: "Kota", pageId: "pc1" },
+    { kind: "pc", title: "Other pregen", pageId: "pc2" }
   ] }],
   pages: {
     act1: { title: "Act 1", challenges: [] },
@@ -26,28 +32,35 @@ const snapshot = {
       id: "check1", title: "Shrine check", check: { skills: ["Nature"], dc: 16 },
       degrees: { success: "The symbol is visible.", failure: "No useful clue." }
     }] },
-    pc1: { title: "Kota", challenges: [] }
+    pc1: { title: "Kota", challenges: [] },
+    pc2: { title: "Other pregen", challenges: [] }
   }
 };
 const secret = "a".repeat(64);
 const data = mkdtempSync(join(tmpdir(), "amba-gm-browser-"));
 const startServer = () => spawn(process.execPath, ["tools/dev-server.mjs"], {
-  env: { ...process.env, PORT: "3010", AMBA_GM_RUNTIME_SECRET: secret, AMBA_GM_RUNTIME_ORIGIN: origin, AMBA_GM_DATA_DIR: data }, stdio: "inherit"
+  env: { ...process.env, PORT: String(port), AMBA_GM_RUNTIME_BACKEND: "sqlite", AMBA_GM_RUNTIME_SECRET: secret, AMBA_GM_RUNTIME_ORIGIN: origin, AMBA_GM_DATA_DIR: data }, stdio: "inherit"
 });
 let server = startServer();
 let browser;
+let page;
 async function waitForServer() {
-  let listening = false;
   for (let attempt = 0; attempt < 50; attempt++) {
-    try { if ((await fetch(origin)).ok) { listening = true; break; } } catch {}
+    if (server.exitCode !== null || server.signalCode !== null) throw new Error("Local GM server exited before readiness.");
+    try {
+      const status = await fetch(origin + "/api/gm/status");
+      if (status.ok && (await status.json()).persistence === "sqlite") return;
+    } catch {}
     await new Promise(resolve => setTimeout(resolve, 100));
   }
-  assert.ok(listening, "local GM server started");
+  assert.fail("Local GM server did not report SQLite fixture persistence.");
 }
 const errors = [];
 async function newPage(ownerId = "gm-smoke") {
   const context = await browser.newContext();
+  await context.route("**/*", route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
   const page = await context.newPage();
+  page.setDefaultTimeout(10000);
   page.on("pageerror", error => errors.push(error.message));
   page.on("dialog", dialog => dialog.accept());
   await context.route("**/config.js", route => route.fulfill({
@@ -84,31 +97,37 @@ async function newPage(ownerId = "gm-smoke") {
 }
 try {
   await waitForServer();
-  browser = await chromium.launch({ headless: true });
-  let page = await newPage();
+  browser = await chromium.launch({ headless: true, ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE } : {}) });
+  page = await newPage();
   const button = name => page.getByRole("button", { name, exact: true });
   const visible = async locator => locator.waitFor({ state: "visible", timeout: 10000 });
+  const history = () => page.getByRole("tab", { name: "History", exact: true });
+  const campaignButton = (name, action) => page.getByRole("heading", { name, exact: true }).locator("..").getByRole("button", { name: action, exact: true });
   async function chooseModule() {
     await page.goto(origin);
-    await button("Connect to AMBA").click();
-    await page.locator("#module-select").selectOption(moduleId);
+    await visible(page.locator("#module-panel"));
+    await page.locator("#module-list").getByRole("button", { name: /Smoke adventure/ }).click();
     await button("Open GM overview").click();
     await button("Manage campaigns").click();
-    await visible(button("Create campaign"));
+    await visible(button("Start a new game"));
   }
   await chooseModule();
   await page.getByRole("textbox", { name: "New campaign name" }).fill("First table");
-  await button("Create campaign").click();
-  await button("Open campaign").click();
-  await button("Import to campaign").click();
+  await button("Start a new game").click();
+  await campaignButton("First table", "Resume campaign").click();
+  await page.getByRole("checkbox", { name: "Kota", exact: true }).check();
+  await page.getByRole("checkbox", { name: "Other pregen", exact: true }).uncheck();
+  await button("Import PCs to campaign").click();
   await button("Start session 1").click();
   await visible(button("End session 1"));
-  await page.locator("nav details").nth(1).evaluate(el => { el.open = true; });
+  assert.equal(await button("Other pregen").count(), 0, "Only selected pregens are shown");
+  await page.getByRole("searchbox", { name: "Search published scenes" }).fill("Shrine encounter");
   await button("Shrine encounter").click();
+  await visible(page.getByRole("heading", { name: "Shrine encounter", exact: true }));
   await button("Kota").click();
   await button("Success").click();
   await visible(page.getByRole("heading", { name: "Kota · Shrine check · Success", exact: true }));
-  console.log("PASS: campaign creation, session start, navigation and accepted outcome");
+  console.log("PASS: auto-connect, campaign creation, selected pregens, session start, navigation and accepted outcome");
 
   // Verify data remains after process restart and in a fresh browser profile.
   await page.context().close();
@@ -119,27 +138,44 @@ try {
   await waitForServer();
   page = await newPage();
   await chooseModule();
-  await button("Resume session 1").click();
+  await campaignButton("First table", "Resume session 1").click();
+  await visible(button("Kota"));
+  assert.equal(await button("Other pregen").count(), 0, "Persisted roster is restored");
+  const first = await page.evaluate(async ({ moduleId }) => {
+    const { serverCampaignStore } = await import("/src/services/server-campaign-store.js");
+    return (await serverCampaignStore("gm-smoke", moduleId).list()).find(c => c.name === "First table");
+  }, { moduleId });
+  assert.deepEqual(first.partyPcIds, ["pc1"]);
   await visible(page.getByRole("heading", { name: "Shrine encounter", exact: true }));
   await visible(page.getByRole("heading", { name: "Kota · Shrine check · Success", exact: true }));
   await button("End session 1").click();
   await visible(button("Start session 2"));
-  await button("History").click();
+  await history().click();
   await visible(page.getByRole("heading", { name: "Session 1 · Completed", exact: true }));
   await page.getByText("Correct result", { exact: true }).click();
-  await page.getByRole("button", { name: "Correct Shrine check to Failure" }).click();
+  await button("Correct Shrine check to Failure").click();
   await visible(page.getByRole("heading", { name: "Kota · Shrine check · Failure", exact: true }));
   await button("Start session 2").click();
   await visible(button("End session 2"));
-  console.log("PASS: server restart, fresh browser, resume, completed history correction and next session");
+  await button("Remove outcome").click();
+  await visible(page.getByText("No accepted outcomes yet.", { exact: true }));
+  await page.reload();
+  await visible(page.locator("#module-panel"));
+  await button("Open GM overview").click();
+  await button("Manage campaigns").click();
+  await campaignButton("First table", "Resume session 2").click();
+  await history().click();
+  await visible(page.getByText("No accepted outcomes yet.", { exact: true }));
+  assert.equal(await button("Other pregen").count(), 0);
+  console.log("PASS: restart, fresh browser, persisted roster, resumed history, correction, removal and reload");
 
   await button("Back to campaigns").click();
   await page.getByRole("textbox", { name: "New campaign name" }).fill("Second table");
-  await button("Create campaign").click();
-  await button("Open campaign").click();
-  await button("Import to campaign").click();
+  await button("Start a new game").click();
+  await campaignButton("Second table", "Resume campaign").click();
+  await button("Import PCs to campaign").click();
   await visible(button("Start session 1"));
-  await button("History").click();
+  await history().click();
   await visible(page.getByText("No accepted outcomes yet.", { exact: true }));
   console.log("PASS: second campaign isolated from first");
 
@@ -156,13 +192,25 @@ try {
     return { statuses: results.map(r => r.status).sort(), count: rows.find(row => row.id === c.id).sessions.length };
   }, { moduleId, revision });
   assert.deepEqual(concurrent, { statuses: ["fulfilled", "rejected"], count: 1 });
-  assert.deepEqual(errors, []);
-  console.log("PASS: server transactions reject stale concurrent writes; no uncaught page errors");
+  console.log("PASS: server transactions reject stale concurrent writes");
   await page.context().close();
   page = await newPage("gm-other");
   await chooseModule();
   await visible(page.getByText("No campaigns yet. Create one for this publication.", { exact: true }));
-  console.log("PASS: another AMBA account sees no private campaigns");
+  const foreign = await page.evaluate(async ({ moduleId, first }) => {
+    const { serverCampaignStore } = await import("/src/services/server-campaign-store.js");
+    const other = serverCampaignStore("gm-other", moduleId);
+    try {
+      await other.change({ id: first.id, revision: first.revision, expectedVersion: first.version, command: { type: "setParty", partyPcIds: [] } });
+      return "unexpected write";
+    } catch (error) { return error.message; }
+  }, { moduleId, first });
+  assert.equal(foreign, "Campaign publication does not match.");
+  assert.deepEqual(errors, []);
+  console.log("PASS: second AMBA account cannot list or write the private campaign; no uncaught page errors");
+} catch (error) {
+  if (page && !page.isClosed()) console.error("Page at failure:", await page.locator("body").innerText().catch(() => "unavailable"));
+  throw error;
 } finally {
   if (browser) await browser.close();
   if (server.exitCode === null && server.signalCode === null) {

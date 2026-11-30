@@ -15,7 +15,7 @@ replace_or_append() {
 }
 
 test -f "$AMBA_ENV"
-replace_or_append "$AMBA_ENV" "AMBA_GM_RUNTIME_ORIGIN" "$ORIGIN"
 AMBA_GM_RUNTIME_ORIGIN="$ORIGIN" bash "$GM_DIR/tools/update-vps-env.sh"
+replace_or_append "$AMBA_ENV" "AMBA_GM_RUNTIME_ORIGIN" "$ORIGIN"
 echo "Set AMBA_GM_RUNTIME_ORIGIN=$ORIGIN on AMBA and Amba-GM."
 echo "Redeploy AdventureMakerByAct and restart amba-api PM2 for CORS + grant audience."

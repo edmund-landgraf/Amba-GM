@@ -9,6 +9,7 @@ import { campaignScope } from "../../domain/campaigns.js";
 import { campaignStore } from "../../services/campaign-store.js";
 import { previewCampaignStore } from "../../services/preview-campaign-store.js";
 import { serverCampaignStore } from "../../services/server-campaign-store.js";
+import { resolveCampaignPersistence } from "../../services/campaign-persistence.js";
 
 const modulePanel = $("module-panel");
 const overviewPanel = $("overview-panel");
@@ -112,11 +113,7 @@ async function openOverview() {
           overviewPanel.before(setup);
         } else {
           const scope = campaignScope(new URL(apiBaseUrl, location.href).href, ownerId, module.id);
-          let persistence = "none";
-          try {
-            const gm = await fetch("/api/gm/status", { cache: "no-store" });
-            if (gm.ok) persistence = (await gm.json()).persistence || "none";
-          } catch { /* browser store below */ }
+          const persistence = await resolveCampaignPersistence(location.origin);
           const browserStore = () => campaignStore(window.indexedDB, scope);
           const server = persistence === "postgres" || persistence === "sqlite";
           const store = server ? serverCampaignStore(ownerId, module.id) : browserStore();
@@ -125,7 +122,9 @@ async function openOverview() {
           await openCampaigns({
             snapshot, moduleTitle: module.title, ownerId, store, legacyStore, readerUrl: url.href,
             storageNote: server
-              ? "Campaigns are saved on the GM server for your AMBA account. Exports contain GM-private history."
+              ? persistence === "postgres"
+                ? "Campaigns are saved in AMBA PostgreSQL for your account. Exports contain GM-private history."
+                : "Campaigns are saved on the GM server for your AMBA account. Exports contain GM-private history."
               : "Campaigns are saved in this browser for your AMBA account and module. They survive refresh. Production will use AMBA Postgres.",
             exit: () => {
               overviewPanel.classList.remove("hidden");
