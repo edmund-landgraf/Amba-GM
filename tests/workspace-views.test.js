@@ -57,7 +57,12 @@ test("challenge view preserves canonical identity, live actor/session and dispos
   button(root, "Second check").click();
   assert.equal(button(root, "Second check").getAttribute("aria-pressed"), "true");
   actor = { actor: "Kota", pcId: "pc" };
-  busy = true; button(root, "SuccessSpoken route").click(); assert.equal(calls.length, 0);
+  const success = button(root, "SuccessSpoken route");
+  assert.equal(success.getAttribute("aria-label"), "Success");
+  assert.equal(success.getAttribute("aria-describedby"), "gm-degree-description-success");
+  assert.equal(success.children[1].id, "gm-degree-description-success");
+  assert.equal(all(root, child => child.className === "gm-check-history").length, 1);
+  busy = true; success.click(); assert.equal(calls.length, 0);
   busy = false; button(root, "SuccessSpoken route").click();
   assert.equal(calls[0].command.table, second);
   assert.equal(calls[0].command.pageId, "room");
@@ -85,20 +90,21 @@ test("history preserves source text and emits correction/removal for the origina
   withDom(t);
   const root = new NodeDouble("section"), calls = [];
   const outcome = { key: "record", pageId: "room", tableId: table.id, table: table.title, actor: "Kota", degree: "success", label: "Success", outcomeText: "Original published text", sessionId: "s1", recordedAt: session.startedAt };
-  const campaign = { sessions: [session], outcomes: [outcome, { ...outcome, key: "missing", pageId: "missing" }] };
-  const snapshot = { pages: { room: { title: "Room", challenges: [table] } } };
+  const campaign = { name: "Campaign", revision: "r1", sessions: [session], outcomes: [outcome, { ...outcome, key: "missing", pageId: "missing" }] };
+  const snapshot = { revision: "r1", tree: [], pages: { room: { title: "Room", challenges: [table] } } };
   const mutate = (command, message) => calls.push({ command, message });
   renderOutcomeHistory(root, { snapshot, campaign, mutate }, "room");
   assert.match(root.textContent, /Original published text/);
   button(root, "Failure").click(); button(root, "Remove outcome").click();
   assert.deepEqual(calls.map(c => c.command), [{ type: "correct", key: "record", pageId: "room", table, degree: "failure" }, { type: "remove", key: "record" }]);
   renderOutcomeHistory(root, { snapshot, campaign, mutate });
-  assert.match(root.textContent, /Source page unavailable/);
+  assert.match(root.textContent, /Published page missing/);
   assert.equal(all(root, child => child.tag === "button" && child.textContent === "Remove outcome").length, 2);
-  const [sessions, log] = renderSessionHistory({ campaign, renderHistory: host => renderOutcomeHistory(host, { snapshot, campaign, mutate }) });
+  const [sessions] = renderSessionHistory({ snapshot, campaign, renderHistory: (host, pageId, sessionId) => renderOutcomeHistory(host, { snapshot, campaign, mutate }, pageId, sessionId) });
   assert.match(sessions.textContent, /Session 1 · Active/);
   assert.match(sessions.textContent, /2 accepted outcomes/);
-  assert.match(log.textContent, /Outcome history/);
+  assert.match(sessions.textContent, /Outcome history/);
+  assert.equal(button(sessions, "Export session 1 chronicle").tag, "button");
 });
 
 test("campaign summary keeps root position and historical outcomes, with explicit navigation", t => {

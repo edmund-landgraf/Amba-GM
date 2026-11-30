@@ -1,5 +1,7 @@
 import { element, button } from "../../components/dom.js";
 import { containsPage, groupPagesByPlace, findNavigationOwner } from "../../domain/story-tree.js";
+import { deriveChronicles } from "../../domain/chronicles.js";
+import { sessionMetadata, exportChronicle } from "../campaigns/dashboard.js";
 
 export function renderCampaignView({ snapshot, campaign, story, navigation, openPageFromCampaign }) {
   const places = element("section");
@@ -47,17 +49,20 @@ export function renderCampaignView({ snapshot, campaign, story, navigation, open
   return [places, timeline];
 }
 
-export function renderSessionHistory({ campaign, renderHistory }) {
+export function renderSessionHistory({ snapshot, campaign, renderHistory }) {
   const sessions = element("section");
   sessions.append(element("h3", "Sessions"));
   if (!campaign.sessions.length) sessions.append(element("p", "No sessions yet."));
-  for (const session of campaign.sessions) {
-    const count = campaign.outcomes.filter(o => o.sessionId === session.id).length;
-    sessions.append(element("h4", "Session " + session.number + (session.endedAt ? " · Completed" : " · Active")));
-    sessions.append(element("p", new Date(session.startedAt).toLocaleString() +
-      (session.endedAt ? " - " + new Date(session.endedAt).toLocaleString() : "") + " · " + count + " accepted outcomes"));
+  for (const session of [...deriveChronicles(campaign, snapshot)].reverse()) {
+    const section = element("section");
+    section.className = "session-chronicle";
+    section.append(element("h4", "Session " + session.number + (session.active ? " · Active" : " · Completed")));
+    section.append(element("p", sessionMetadata(session)));
+    const log = element("section");
+    renderHistory(log, null, session.id);
+    section.append(log, button("Export session " + session.number + " chronicle", () => exportChronicle(campaign.name, session)));
+    sessions.append(section);
   }
-  const log = element("section");
-  renderHistory(log);
-  return [sessions, log];
+  if (!campaign.sessions.length) sessions.append(element("p", "No accepted outcomes yet."));
+  return [sessions];
 }

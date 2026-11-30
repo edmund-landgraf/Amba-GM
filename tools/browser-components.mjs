@@ -167,6 +167,7 @@ try {
     window.fixtureWrites = [];
     window.fixtureFailPosition = false;
     window.fixtureCampaign = () => records[0];
+    window.fixtureSnapshot = snapshot;
     const store = { change: async operation => {
       if (window.fixtureFailPosition && operation.command.type === "position") throw new Error("Fixture position save rejected.");
       const result = changeCampaign(records, { ...operation, now: timestamp() });
@@ -199,7 +200,8 @@ try {
   await page.keyboard.press("Home"); assert.equal(await divider.getAttribute("aria-valuenow"), "180");
   await button("Record published check").click();
   await button("Kota").click();
-  await button("Success — It opens.").click();
+  assert.equal(await button("Success").getAttribute("aria-describedby"), "gm-degree-description-success");
+  await button("Success").getByText("It opens.", { exact: true }).click();
   await heading("Kota · Room check · Success").waitFor();
   assert.equal(await page.evaluate(() => window.fixtureCampaign().outcomes[0].pageId), "room");
   await page.getByRole("tab", { name: "History", exact: true }).click();
@@ -221,8 +223,51 @@ try {
   await button("End session 1").click();
   await button("Start session 2").waitFor();
   assert.equal(await page.evaluate(() => window.fixtureCampaign().sessions.length), 1);
+  await heading("Session and outcome history").waitFor();
+  assert.equal(await page.getByRole("tab", { name: "History", exact: true }).getAttribute("aria-selected"), "true");
+  await page.getByText("Correct result", { exact: true }).click();
+  await button("Correct Room check to Failure").click();
+  await heading("Kota · Room check · Failure").waitFor();
+  await page.evaluate(async url => {
+    const { renderCampaignDashboard } = await import(url);
+    const dashboard = renderCampaignDashboard(window.fixtureCampaign(), window.fixtureSnapshot);
+    dashboard.id = "fixture-dashboard";
+    document.body.append(dashboard);
+  }, moduleUrl("pages/campaigns/dashboard.js"));
+  const dashboard = page.locator("#fixture-dashboard");
+  await dashboard.getByRole("heading", { name: "Previous completed session" }).waitFor();
+  await dashboard.locator(".campaign-chronicles > summary").click();
+  await dashboard.locator(".chronicle-session > summary").click();
+  await dashboard.getByText("It stays shut.", { exact: true }).waitFor();
+  assert.equal(await dashboard.getByText("It opens.", { exact: true }).count(), 0);
+  assert.equal(await dashboard.getByText("Adventure / Act / Scene / Room", { exact: true }).count(), 1);
+  // Capture the generated Blob in the isolated browser. The server smoke
+  // separately verifies an actual browser download.
+  await page.evaluate(() => {
+    const create = URL.createObjectURL.bind(URL);
+    URL.createObjectURL = blob => { window.fixtureExport = blob.text(); return create(blob); };
+    const click = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = function () {
+      if (this.download) window.fixtureExportName = this.download;
+      else click.call(this);
+    };
+  });
+  await dashboard.getByRole("button", { name: "Export session 1 chronicle" }).click();
+  const exported = await page.evaluate(async () => ({ name: window.fixtureExportName, text: await window.fixtureExport }));
+  assert.equal(exported.name, "amba-gm-session-1.txt");
+  assert.match(exported.text, /GM-private/);
+  assert.match(exported.text, /It stays shut\./);
+  assert.doesNotMatch(exported.text, /It opens\./);
+  assert.match(exported.text, /Adventure \/ Act \/ Scene \/ Room/);
+  await button("Start session 2").click();
+  await button("End session 2").waitFor();
+  assert.equal(await page.locator(".session-chronicle").count(), 2);
+  const groups = page.locator(".session-chronicle");
+  assert.match(await groups.first().textContent(), /Session 2/);
+  assert.doesNotMatch(await groups.first().textContent(), /It stays shut/);
+  assert.match(await groups.nth(1).textContent(), /It stays shut/);
   assert.deepEqual(errors, []);
-  console.log("PASS: workspace container-only navigation, session, outcome identity, sidebar sizing, root history and failed position recovery");
+  console.log("PASS: workspace navigation and session flow; grouped history, correction, dashboard and private export");
 } finally {
   await browser.close();
 }

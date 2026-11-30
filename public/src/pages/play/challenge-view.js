@@ -51,8 +51,11 @@ export function createChallengeRenderer({ published, getCampaign, isBusy, getAct
         });
         accept.disabled = !activeSession(campaign);
         accept.classList.add("degree-choice");
-        accept.setAttribute("aria-label", degreeLabels[degree] + " — " + table.degrees[degree]);
-        accept.append(element("strong", degreeLabels[degree]), element("span", table.degrees[degree]));
+        accept.setAttribute("aria-label", degreeLabels[degree]);
+        const description = element("span", table.degrees[degree]);
+        description.id = "gm-degree-description-" + degree;
+        accept.setAttribute("aria-describedby", description.id);
+        accept.append(element("strong", degreeLabels[degree]), description);
         block.append(accept);
       }
       const dispositions = element("div");
@@ -75,6 +78,7 @@ export function createChallengeRenderer({ published, getCampaign, isBusy, getAct
     }
     if (!tables.length) actions.append(element("p", "No extractable published checks. Consult the full authored document."));
     const history = element("details");
+    history.className = "gm-check-history";
     const count = campaign.outcomes.filter(item => item.pageId === id).length;
     history.append(element("summary", "Challenge log (" + count + ")"));
     history.open = count > 0;

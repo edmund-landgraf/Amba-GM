@@ -86,7 +86,7 @@ export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exi
       end: () => {
         const active = activeSession(campaign);
         if (!busy && active && window.confirm("End session " + active.number + "? Recorded outcomes will remain available."))
-          void mutate({ type: "end", sessionId: active.id }, "Session ended.");
+          void mutate({ type: "end", sessionId: active.id }, "Session ended. Chronicle updated.", () => setTab("history"));
       },
     });
   }
@@ -117,8 +117,8 @@ export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exi
     return true;
   }
 
-  function renderHistory(log, pageId = null) {
-    renderOutcomeHistory(log, { snapshot, campaign, mutate }, pageId);
+  function renderHistory(log, pageId = null, sessionId = null) {
+    renderOutcomeHistory(log, { snapshot, campaign, mutate }, pageId, sessionId);
   }
 
   function openPageFromCampaign(pageId) {
@@ -143,7 +143,7 @@ export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exi
   function showHistory() {
     currentButton?.removeAttribute("aria-current");
     currentButton = undefined;
-    fillPage("Session and outcome history", ...renderSessionHistory({ campaign, renderHistory }));
+    fillPage("Session and outcome history", ...renderSessionHistory({ snapshot, campaign, renderHistory }));
     feedback.textContent = "";
   }
 
