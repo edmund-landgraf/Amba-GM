@@ -155,6 +155,13 @@ export function createArtifactViewer(snapshot, index, readerUrl, { renderChecks 
     const type = entry && effectiveType(entry);
     if (type === "random_table") decorateRandomTables(content, payload);
     if (type === "map") decorateMap(content, entry, payload);
+    if (entry?.data && payload && (!type || type === "pdf" || type === "shortcut" || groupArtifacts([entry])[0]?.key === "other")) {
+      const details = element("details");
+      details.append(element("summary", "Published source data"));
+      const pre = element("pre", JSON.stringify(payload, null, 2));
+      details.append(pre);
+      parent.append(details);
+    }
     if (allowChecks && page.challenges?.length) renderChecks?.(parent, id);
     if (type === "challenge" && !state.consulting && entry?.ownerId === locationId && index.getPage(locationId)?.challenges?.length) {
       parent.append(button("Record published check", () => {
