@@ -106,3 +106,28 @@ footer { margin: 37px 0 0; padding-top: 17px; border-top: 1px solid var(--line);
 @media(max-width:720px){.party-layout{grid-template-columns:1fr}}
 .row-actions { display:flex; gap:.75rem; margin-top:1rem }
 @media(max-width:720px){.gm-node-panels{grid-template-columns:1fr}}
+
+/* GM run workspace: narrative first, compact navigation, authored outcome rows. */
+.page.gm-wide { width: calc(100% - 32px); max-width: 1920px; }
+.gm-layout { grid-template-columns: minmax(210px, 250px) minmax(0, 1fr); gap: .75rem; }
+.gm-layout aside { padding: .65rem; }
+.gm-node-panels { grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); gap: .75rem; align-items: start; }
+.gm-narrative-pane, .gm-mechanics-pane { min-width: 0; }
+.gm-narrative-pane .gm-content { font-size: 14px; line-height: 1.6; }
+.gm-check-selector { display: flex; flex-wrap: wrap; gap: .25rem; margin: .5rem 0; }
+.gm-check-selector button { max-width: 100%; text-align: left; overflow-wrap: anywhere; border: 1px solid var(--line); border-radius: 5px; }
+.gm-layout .degree-choice { display: grid; grid-template-columns: minmax(7rem, .35fr) minmax(0, 1fr); width: 100%; box-sizing: border-box; gap: .6rem; align-items: start; text-align: left; margin: .35rem 0; padding: .65rem; border: 1px solid var(--line); border-radius: 5px; background: #f8faf8; color: inherit; line-height: 1.4; white-space: normal; }
+.gm-layout .degree-choice span { min-width: 0; overflow-wrap: anywhere; font-weight: normal; }
+.gm-layout .degree-choice:enabled:hover { background: #e9f1eb; border-color: var(--green); }
+.gm-layout .degree-choice:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+.gm-layout .degree-choice:disabled { opacity: 1; cursor: default; color: inherit; }
+.gm-check-history { margin-top: .75rem; }
+.gm-check-history summary { font-weight: 600; }
+@media (max-width: 1000px) {
+  .gm-node-panels { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 720px) {
+  .page.gm-wide { width: calc(100% - 16px); }
+  .gm-layout { grid-template-columns: minmax(0, 1fr); }
+  .gm-layout .degree-choice { grid-template-columns: minmax(0, 1fr); gap: .25rem; }
+}
