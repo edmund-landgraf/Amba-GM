@@ -224,18 +224,17 @@ export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exi
     actions.className = "gm-mechanics-pane";
     const checks = data.challenges || [];
     actions.append(element("h3", "Checks and outcomes"));
+    const checkBlocks = [];
+    const selectedIndex = Math.max(0, checks.findIndex(table => table.id === selectedChecks.get(id)));
     if (checks.length > 1) {
       const selector = element("div");
       selector.className = "gm-check-selector";
       selector.setAttribute("role", "group");
       selector.setAttribute("aria-label", "Choose authored check");
-      const selected = checks.findIndex(table => table.id === selectedChecks.get(id));
-      const selectedIndex = selected < 0 ? 0 : selected;
-      const blocks = [];
       const controls = [];
       const select = index => {
         selectedChecks.set(id, checks[index].id);
-        blocks.forEach((block, i) => { block.hidden = i !== index; });
+        checkBlocks.forEach((block, i) => { block.hidden = i !== index; });
         controls.forEach((control, i) => control.setAttribute("aria-pressed", String(i === index)));
       };
       checks.forEach((table, index) => {
@@ -245,8 +244,6 @@ export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exi
         controls.push(control);
       });
       actions.append(selector);
-      actions.gmCheckBlocks = blocks;
-      actions.gmSelectedIndex = selectedIndex;
     }
     for (const [checkIndex, table] of checks.entries()) {
       const block = element("section");
@@ -275,7 +272,10 @@ export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exi
         accept.disabled = !activeSession(campaign);
         accept.classList.add("degree-choice");
         accept.setAttribute("aria-label", degreeLabels[degree]);
-        accept.append(element("strong", degreeLabels[degree]), element("span", table.degrees[degree]));
+        const description = element("span", table.degrees[degree]);
+        description.id = "gm-degree-description-" + checkIndex + "-" + degree;
+        accept.setAttribute("aria-describedby", description.id);
+        accept.append(element("strong", degreeLabels[degree]), description);
         block.append(accept);
       }
       const dispositions = element("div");
@@ -297,10 +297,8 @@ export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exi
         dispositions.append(control);
       }
       block.append(dispositions);
-      if (actions.gmCheckBlocks) {
-        actions.gmCheckBlocks.push(block);
-        block.hidden = checkIndex !== actions.gmSelectedIndex;
-      }
+      checkBlocks.push(block);
+      block.hidden = checkIndex !== selectedIndex;
       actions.append(block);
     }
     if (!checks.length) actions.append(element("p", "No authored checks available."));
