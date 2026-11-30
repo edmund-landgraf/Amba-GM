@@ -118,7 +118,11 @@ try {
     const ambiguousFallback = ambiguous.content.innerHTML === ambiguous.original;
     const privateOnly = render("private", '<div class="gm-only"><h3>A</h3><h3>B</h3><h3>C</h3></div>');
     const privateFallback = privateOnly.content.innerHTML === privateOnly.original;
-    return { labels, initial, jumped, clicks, allOpen, allClosed, full, restored, resumedState, shortFallback, ambiguousFallback, privateFallback };
+    const interactive = render("interactive", '<h3><a href="/reference">A</a></h3><h3>B</h3><h3>C</h3>');
+    const interactiveFallback = interactive.content.innerHTML === interactive.original;
+    const mixed = render("mixed", "<h3>A</h3><h3>B</h3><h3>C</h3><h2>New major section</h2>");
+    const mixedFallback = mixed.content.innerHTML === mixed.original;
+    return { labels, initial, jumped, clicks, allOpen, allClosed, full, restored, resumedState, shortFallback, ambiguousFallback, privateFallback, interactiveFallback, mixedFallback };
   }, moduleUrl("pages/play/narrative-sections.js"));
   assert.equal(sections.labels.length, 7);
   assert.equal(sections.labels[6], "The Springstone Cache");
@@ -126,7 +130,7 @@ try {
   assert.deepEqual(sections.restored, [false, false, false, false, true, false, false]);
   assert.deepEqual(sections.resumedState, sections.restored);
   assert.deepEqual(sections.clicks, ["npc"]);
-  for (const key of ["jumped", "allOpen", "allClosed", "full", "shortFallback", "ambiguousFallback", "privateFallback"]) assert.equal(sections[key], true, key);
+  for (const key of ["jumped", "allOpen", "allClosed", "full", "shortFallback", "ambiguousFallback", "privateFallback", "interactiveFallback", "mixedFallback"]) assert.equal(sections[key], true, key);
   console.log("PASS: narrative sections, jump, full fidelity, per-location state and conservative fallback");
 
   const view = await page.evaluate(() => {
@@ -216,7 +220,7 @@ try {
         ] }] }, { id: "pc", pageId: "pc", kind: "pc", title: "Kota" },
       ] }], pages: {
         module: { title: "Adventure", bodyHtml: "<p>Adventure overview</p>" }, act: { title: "Act", bodyHtml: "<p>Act guidance</p>" },
-        scene: { title: "Scene", bodyHtml: "<p>Scene guidance</p>" }, room: { title: "Room", bodyHtml: "<p>Room guidance</p>", challenges: [{ id: "check", title: "Room check", check: { dc: 16, skills: ["Nature"] }, degrees: { success: "It opens.", failure: "It stays shut." } }] },
+        scene: { title: "Scene", bodyHtml: "<p>Scene guidance</p>" }, room: { title: "Room", bodyHtml: "<h3>Arrival</h3><p>Room guidance</p><h3>Challenge</h3><p>Test guidance</p><h3>Departure</h3><p>Exit guidance</p>", challenges: [{ id: "check", title: "Room check", check: { dc: 16, skills: ["Nature"] }, degrees: { success: "It opens.", failure: "It stays shut." } }] },
         note: { title: "Room note", bodyHtml: "<p>Legacy narrative</p>" }, challenge: { title: "Challenge document", bodyHtml: "<p>Full challenge</p>", typeKey: "challenge" }, pc: { title: "Kota", bodyHtml: "" },
       } };
     let now = Date.parse("2026-11-30T00:00:00Z");
@@ -258,15 +262,22 @@ try {
   assert.equal(await divider.getAttribute("aria-valuenow"), "420");
   await page.keyboard.press("Home"); assert.equal(await divider.getAttribute("aria-valuenow"), "180");
   await button("Record published check").click();
+  await page.locator(".gm-narrative-section > summary").nth(1).click();
+  await page.evaluate(() => { window.fixtureNarrative = document.querySelector(".gm-narrative-pane"); });
+  const positionBefore = await page.evaluate(() => window.fixtureWrites.length);
   await button("Kota").click();
   assert.equal(await button("Success").getAttribute("aria-describedby"), "gm-degree-description-success");
   await button("Success").getByText("It opens.", { exact: true }).click();
   await heading("Kota · Room check · Success").waitFor();
   assert.equal(await page.evaluate(() => window.fixtureCampaign().outcomes[0].pageId), "room");
+  assert.equal(await page.evaluate(() => document.querySelector(".gm-narrative-pane") === window.fixtureNarrative), true, "same-page result must retain narrative DOM");
+  assert.equal(await page.locator(".gm-narrative-section").nth(1).evaluate(node => node.open), true);
+  assert.equal(await page.evaluate(() => window.fixtureWrites.length), positionBefore + 1, "section toggles must never create campaign writes");
   await page.getByRole("tab", { name: "History", exact: true }).click();
   await heading("Kota · Room check · Success").waitFor();
   await page.getByRole("tab", { name: "Run", exact: true }).click();
   assert.equal(await nav.locator('[aria-current="page"]').count(), 1, "Run must restore its selected tree node");
+  assert.equal(await page.locator(".gm-narrative-section").nth(1).evaluate(node => node.open), true, "section state survives tab navigation");
   await page.getByRole("searchbox", { name: "Search published scenes" }).fill("");
   await button("Adventure (0)").click();
   await heading("Adventure").waitFor();
