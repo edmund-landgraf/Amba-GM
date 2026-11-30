@@ -6,6 +6,7 @@ import { openCampaigns } from "../campaigns/index.js";
 import { openWorkspace } from "../play/index.js";
 import { openPartySetup } from "../campaigns/party-setup.js";
 import { campaignScope } from "../../domain/campaigns.js";
+import { indexPublishedAdventure } from "../../domain/published-adventure.js";
 import { campaignStore } from "../../services/campaign-store.js";
 import { previewCampaignStore } from "../../services/preview-campaign-store.js";
 import { serverCampaignStore } from "../../services/server-campaign-store.js";
@@ -86,6 +87,17 @@ async function openOverview() {
         if (identity(await apiGet("/auth/me")) !== ownerId) throw new Error("AMBA account changed. Reconnect before opening campaigns.");
         if (request !== overviewRequest) return;
         if (snapshot.moduleId !== module.id || !snapshot.revision || !Array.isArray(snapshot.tree) || !snapshot.pages) throw new Error("Invalid published adventure.");
+        const published = indexPublishedAdventure(snapshot);
+        const coverage = published.artifactDataCoverage;
+        const coverageText = coverage.available < coverage.total
+          ? `${coverage.available} / ${coverage.total} — republish to enable all artifact fields`
+          : `${coverage.available} / ${coverage.total}`;
+        const previousCoverage = facts.querySelector("[data-artifact-coverage]");
+        if (previousCoverage) previousCoverage.textContent = coverageText;
+        else {
+          appendFact(facts, "Structured artifact data", coverageText);
+          facts.lastElementChild.dataset.artifactCoverage = "true";
+        }
         if (usePreview) {
           const store = previewCampaignStore();
           const campaign = await store.create({ id: crypto.randomUUID(), name: "UI preview", revision: snapshot.revision });

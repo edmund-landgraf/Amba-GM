@@ -28,6 +28,7 @@ run(process.execPath, ["--test"]);
 if (skipBrowser) {
   console.log("PARTIAL LOCAL CHECK: Node tests and syntax passed; browser smoke explicitly skipped.");
 } else {
+  run(process.execPath, ["tools/browser-components.mjs"]);
   run(process.execPath, ["tools/browser-smoke.mjs"]);
-  console.log("FULL LOCAL CHECK PASSED: syntax, Node tests and browser smoke.");
+  console.log("FULL LOCAL CHECK PASSED: syntax, Node tests, browser components and browser smoke.");
 }

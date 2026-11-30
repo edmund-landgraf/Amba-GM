@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { collectPlayerCharacters, containsPage, filterStoryTree, groupPagesByPlace, projectStoryActs, projectStoryNodes } from "../public/src/domain/story-tree.js";
+import { collectPlayerCharacters, containsPage, filterStoryTree, groupPagesByPlace, projectStoryActs, projectStoryNodes, projectContainerNavigation, findNavigationOwner } from "../public/src/domain/story-tree.js";
 
 test("projects only the Acts story hierarchy and leaves source data untouched", () => {
   const tree = [{ kind: "module", children: [
@@ -79,3 +79,24 @@ test("handles a 597-page publication without admitting non-story sections", () =
   assert.equal(containsPage(story[0], "wrong-section"), false);
 });
 
+
+test("container navigation includes module root, excludes narrative rows and resumes at their owner", () => {
+  const tree = [{ id: "mod", pageId: "mod", kind: "module", title: "Adventure", children: [
+    { kind: "section", typeKey: "acts", children: [
+      { id: "a", pageId: "a", kind: "container", typeKey: "act", title: "Act", children: [
+        { id: "e", pageId: "e", kind: "container", typeKey: "encounter", title: "Direct encounter", children: [
+          { id: "n", pageId: "n", kind: "narrative", title: "Narrative" },
+          { id: "artifact", pageId: "artifact", kind: "artifact", title: "Map" },
+        ] },
+      ] },
+    ] },
+    { kind: "section", typeKey: "reference", children: [{ kind: "artifact", pageId: "ref" }] },
+  ] }];
+  const navigation = projectContainerNavigation(tree);
+  assert.equal(navigation[0].pageId, "mod");
+  assert.equal(navigation[0].children[0].children[0].pageId, "e");
+  assert.deepEqual(navigation[0].children[0].children[0].children, []);
+  assert.equal(findNavigationOwner(tree, "n"), "e");
+  assert.equal(findNavigationOwner(tree, "e"), "e");
+  assert.equal(findNavigationOwner(tree, "missing"), null);
+});

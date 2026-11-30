@@ -1,8 +1,11 @@
 import { element, button } from "../../components/dom.js";
 import { renderPublishedContent } from "./published-content.js";
+import { indexPublishedAdventure } from "../../domain/published-adventure.js";
+import { createArtifactViewer } from "./artifact-viewer.js";
+import { createMediaControls } from "./media-controls.js";
 import { availableDegrees, degreeLabels, outcomeNarrative } from "../../domain/outcomes.js";
 import { activeSession } from "../../domain/campaigns.js";
-import { collectPlayerCharacters, containsPage, filterStoryTree, groupPagesByPlace, projectStoryActs } from "../../domain/story-tree.js";
+import { collectPlayerCharacters, containsPage, filterStoryTree, groupPagesByPlace, projectStoryActs, projectContainerNavigation, findNavigationOwner } from "../../domain/story-tree.js";
 import { renderSessionControls } from "./session-controls.js";
 
 export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exit, readerUrl, mountAfter) {
@@ -11,6 +14,10 @@ export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exi
   let currentId = null;
   let activeTab = "run";
   let closed = false;
+  const media = createMediaControls();
+  const published = indexPublishedAdventure(snapshot);
+  const viewer = createArtifactViewer(snapshot, published, readerUrl, { renderChecks });
+  const selectedChecks = new Map();
   const root = element("section");
   root.className = "gm-workspace";
   const pageShell = document.getElementById("app");
@@ -18,6 +25,7 @@ export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exi
   const back = button("Back to campaigns", () => {
     if (busy) return;
     closed = true;
+    media.stop();
     pageShell?.classList.remove("gm-wide");
     root.remove();
     exit();
@@ -41,6 +49,7 @@ export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exi
 
   function setTab(tab) {
     activeTab = tab;
+    if (tab !== "run") media.stop();
     for (const [name, control] of Object.entries(tabButtons)) {
       const selected = name === tab;
       control.setAttribute("aria-selected", String(selected));
@@ -132,9 +141,11 @@ export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exi
   }
 
   function openPageFromCampaign(pageId) {
-    activeTab = "run";
-    setTab("run");
-    const choice = nav.querySelector('button[data-page-id="' + pageId + '"]');
+    if (busy) return;
+    const owner = findNavigationOwner(snapshot.tree, pageId);
+    if (!owner || !navigation.some(node => containsPage(node, owner))) return;
+    treeQuery = ""; search.value = ""; renderTree(owner);
+    const choice = [...nav.querySelectorAll("button[data-page-id]")].find(item => item.dataset.pageId === owner);
     if (choice) choice.click();
   }
 
@@ -148,19 +159,20 @@ export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exi
     places.append(element("h3", "Locations"));
     const pageIds = [...new Set([...campaign.outcomes.map(o => o.pageId), campaign.lastPageId].filter(Boolean))];
     const groups = groupPagesByPlace(story, pageIds);
+    const groupedPageIds = new Set(groups.flatMap(group => group.pages.map(page => page.pageId)));
     if (!pageIds.length) places.append(element("p", "No campaign position or outcomes yet."));
-    else if (!groups.length) {
-      for (const pageId of pageIds) {
+    else {
+      for (const pageId of pageIds.filter(id => !groupedPageIds.has(id))) {
         const data = snapshot.pages[pageId];
         const count = campaign.outcomes.filter(o => o.pageId === pageId).length;
         const card = element("section");
         card.className = "place-card";
         card.append(element("strong", data?.title || pageId));
         card.append(element("p", count + " recorded outcome" + (count === 1 ? "" : "s")));
-        if (data) card.append(button("Open in Run tab", () => openPageFromCampaign(pageId)));
+        const owner = findNavigationOwner(snapshot.tree, pageId);
+        if (data && navigation.some(node => containsPage(node, owner))) card.append(button("Open in Run tab", () => openPageFromCampaign(pageId)));
         places.append(card);
       }
-    } else {
       for (const group of groups) {
         places.append(element("h4", group.placeTitle));
         for (const page of group.pages) {
@@ -207,29 +219,29 @@ export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exi
     feedback.textContent = "";
   }
 
-  function show(id) {
-    if (!Object.hasOwn(snapshot.pages, id)) return;
-    currentId = id;
-    const data = snapshot.pages[id];
-    const heading = [];
-    if (data.subtitle) heading.push(element("p", data.subtitle));
-    const columns = element("div");
-    columns.className = "gm-node-panels";
-    const read = element("section");
-    read.append(element("h3", "At a glance"));
-    const chips = element("p");
-    chips.className = "gm-chips";
-    const challengeCount = data.challenges?.length || 0;
-    chips.append(
-      Object.assign(element("span", "Narrative"), { className: "chip" }),
-      Object.assign(element("span", challengeCount + " challenge" + (challengeCount === 1 ? "" : "s")), { className: "chip" }),
-    );
-    read.append(chips);
-    renderPublishedContent(read, data);
-    read.append(element("p", "Published material only — no authoring controls."));
-    const actions = element("section");
-    actions.append(element("h3", "Record what happened"));
-    for (const table of data.challenges || []) {
+  function renderChecks(actions, id) {
+    const data = published.getPage(id);
+    if (!data) return;
+    actions.append(element("h3", "Checks and outcomes"));
+    const tables = data.challenges || [];
+    const selection = tables.find(table => table.id === selectedChecks.get(id)) || tables[0];
+    if (tables.length > 1) {
+      const choices = element("div");
+      choices.className = "gm-artifact-choices";
+      choices.setAttribute("role", "group");
+      choices.setAttribute("aria-label", "Choose published check");
+      for (const table of tables) {
+        const control = button(table.title, () => {
+          selectedChecks.set(id, table.id);
+          actions.replaceChildren();
+          renderChecks(actions, id);
+        });
+        control.setAttribute("aria-pressed", String(table.id === selection?.id));
+        choices.append(control);
+      }
+      actions.append(choices);
+    }
+    for (const table of selection ? [selection] : []) {
       const block = element("section");
       block.className = "challenge-block";
       block.append(element("h4", table.title), element("p", [...(table.check.skills || []), "DC " + (table.check.dcLabel || table.check.dc)].join(" · ")));
@@ -243,9 +255,7 @@ export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exi
         block.append(accepted);
       }
       for (const degree of availableDegrees(table)) {
-        const row = element("div");
-        row.className = "degree-row";
-        const accept = button(degreeLabels[degree], () => {
+        const accept = button("", () => {
           const session = activeSession(campaign);
           if (!session || busy) return;
           const actor = pcs.get(selectedPc) || "Party";
@@ -256,9 +266,10 @@ export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exi
           });
         });
         accept.disabled = !activeSession(campaign);
-        accept.classList.add("degree-btn");
-        row.append(accept, element("p", table.degrees[degree]));
-        block.append(row);
+        accept.classList.add("degree-choice");
+        accept.setAttribute("aria-label", degreeLabels[degree] + " — " + table.degrees[degree]);
+        accept.append(element("strong", degreeLabels[degree]), element("span", table.degrees[degree]));
+        block.append(accept);
       }
       const dispositions = element("div");
       dispositions.className = "degree-row";
@@ -281,10 +292,36 @@ export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exi
       block.append(dispositions);
       actions.append(block);
     }
-    if (!data.challenges?.length) actions.append(element("p", "This node has no authored challenge buttons."));
+    if (!tables.length) actions.append(element("p", "No extractable published checks. Consult the full authored document."));
+    const history = element("details");
+    const count = campaign.outcomes.filter(item => item.pageId === id).length;
+    history.append(element("summary", "Challenge log (" + count + ")"));
+    history.open = count > 0;
     const log = element("section");
     renderHistory(log, id);
-    actions.append(log);
+    history.append(log);
+    actions.append(history);
+  }
+
+  function show(id) {
+    const data = published.getPage(id);
+    if (!data) return;
+    currentId = id;
+    syncTreeSelection();
+    media.enter(id);
+    const heading = [];
+    if (data.subtitle) heading.push(element("p", data.subtitle));
+    const columns = element("div");
+    columns.className = "gm-node-panels";
+    const read = element("section");
+    read.className = "gm-narrative-pane";
+    read.append(element("h3", "GM narrative"));
+    media.render(read, data);
+    const narrative = renderPublishedContent(read, data, { ...viewer.narrativeOptions(id), hideArt: true });
+    media.decorateNarrative(narrative);
+    const actions = element("section");
+    actions.className = "gm-mechanics-pane";
+    viewer.mount(actions, id);
     columns.append(read, actions);
     fillPage(data.title, ...heading, columns);
     feedback.textContent = "";
@@ -296,19 +333,20 @@ export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exi
   }
 
   let treeQuery = "";
-  function tree(nodes, depth, forceOpen) {
+  function tree(nodes, depth, forceOpen, expandTarget) {
     const list = element("ul");
     for (const node of nodes) {
       const item = element("li");
-      const title = [node.areaCode, node.title].filter(Boolean).join(" ");
+      const count = published.artifactsFor(node.pageId || node.id).length;
+      const title = [node.areaCode, node.title].filter(Boolean).join(" ") + " (" + count + ")";
       let row = item;
       if (node.children?.length) {
         const branch = element("details");
-        branch.open = forceOpen || depth <= 1 || containsPage(node, campaign.lastPageId);
+        branch.open = forceOpen || depth <= 1 || containsPage(node, expandTarget || currentId || resumePage);
         const summary = element("summary");
         branch.append(summary);
         const populate = () => {
-          if (branch.open && branch.children.length === 1) branch.append(tree(node.children, depth + 1, forceOpen));
+          if (branch.open && branch.children.length === 1) branch.append(tree(node.children, depth + 1, forceOpen, expandTarget));
         };
         branch.addEventListener("toggle", populate);
         populate();
@@ -347,6 +385,8 @@ export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exi
   }
 
   const story = projectStoryActs(snapshot.tree);
+  const navigation = projectContainerNavigation(snapshot.tree);
+  const resumePage = findNavigationOwner(snapshot.tree, campaign.lastPageId);
   nav.setAttribute("aria-label", "Story acts");
   const treeTop = element("div");
   treeTop.className = "treetop";
@@ -356,9 +396,15 @@ export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exi
   search.placeholder = "Search scenes";
   search.setAttribute("aria-label", "Search published scenes");
   const treeHost = element("div");
-  function renderTree() {
-    const filtered = filterStoryTree(story, treeQuery);
-    treeHost.replaceChildren(tree(filtered, 0, Boolean(treeQuery.trim())));
+  function syncTreeSelection() {
+    currentButton?.removeAttribute("aria-current");
+    currentButton = activeTab === "run" ? [...nav.querySelectorAll("button[data-page-id]")].find(choice => choice.dataset.pageId === currentId) : undefined;
+    currentButton?.setAttribute("aria-current", "page");
+  }
+  function renderTree(expandTarget) {
+    const filtered = filterStoryTree(navigation, treeQuery);
+    treeHost.replaceChildren(tree(filtered, 0, Boolean(treeQuery.trim()), expandTarget));
+    syncTreeSelection();
   }
   search.addEventListener("input", () => {
     treeQuery = search.value;
@@ -380,18 +426,53 @@ export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exi
   }
   selectPc("");
   const sidebar = element("aside");
-  sidebar.append(sessionControls, roster, nav);
-  layout.append(sidebar, page);
+  sidebar.append(nav);
+  const toolbar = element("div"); toolbar.className = "gm-workspace-toolbar";
+  const toggleTree = button("Hide adventure tree", () => {
+    const hidden = layout.classList.toggle("gm-tree-hidden");
+    sidebar.hidden = hidden; splitter.hidden = hidden;
+    toggleTree.textContent = hidden ? "Show adventure tree" : "Hide adventure tree";
+    toggleTree.setAttribute("aria-expanded", String(!hidden));
+  });
+  toggleTree.setAttribute("aria-expanded", "true");
+  const splitter = element("div");
+  splitter.className = "gm-tree-splitter";
+  splitter.tabIndex = 0;
+  splitter.setAttribute("role", "separator");
+  splitter.setAttribute("aria-orientation", "vertical");
+  splitter.setAttribute("aria-label", "Resize adventure tree");
+  let treeWidth = 240;
+  function resizeTree(value) {
+    treeWidth = Math.max(180, Math.min(420, value));
+    layout.style.setProperty("--gm-tree-width", treeWidth + "px");
+    splitter.setAttribute("aria-valuenow", String(treeWidth));
+  }
+  splitter.setAttribute("aria-valuemin", "180"); splitter.setAttribute("aria-valuemax", "420"); resizeTree(treeWidth);
+  splitter.addEventListener("pointerdown", event => {
+    if (event.button !== 0) return;
+    splitter.setPointerCapture(event.pointerId);
+    event.preventDefault();
+  });
+  splitter.addEventListener("pointermove", event => {
+    if (splitter.hasPointerCapture(event.pointerId)) resizeTree(event.clientX - layout.getBoundingClientRect().left);
+  });
+  splitter.addEventListener("keydown", event => {
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+    event.preventDefault();
+    resizeTree(event.key === "Home" ? 180 : event.key === "End" ? 420 : treeWidth + (event.key === "ArrowLeft" ? -20 : 20));
+  });
+  toolbar.append(toggleTree, sessionControls, roster);
+  layout.append(sidebar, splitter, page);
   const reader = element("a", "Read full syndication");
   reader.href = readerUrl;
   reader.target = "_blank";
   reader.rel = "noopener noreferrer";
-  root.append(back, reader, heading, feedback, layout);
+  root.append(back, reader, heading, toolbar, feedback, layout);
   mountAfter.after(root);
   refreshControls();
   setTab("run");
   const choices = [...nav.querySelectorAll("button[data-page-id]")];
-  const first = choices.find(choice => choice.dataset.pageId === campaign.lastPageId) || choices[0];
+  const first = choices.find(choice => choice.dataset.pageId === resumePage) || choices[0];
   if (first) {
     currentButton = first;
     first.setAttribute("aria-current", "page");

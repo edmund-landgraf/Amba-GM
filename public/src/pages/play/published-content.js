@@ -1,49 +1,104 @@
-import { element } from "../../components/dom.js";
+import { element, button } from "../../components/dom.js";
+import { safeMediaUrl } from "../../domain/artifact-context.js";
 
-export function renderPublishedContent(page, data) {
-  const ambaBase = new URL(window.AMBA_GM_CONFIG?.apiBaseUrl || "/api/v1", location.href);
-  function imageUrl(value) {
-    try {
-      const url = new URL(value, ambaBase.origin);
-      return url.protocol === "https:" || (url.origin === ambaBase.origin && url.protocol === "http:") ? url.href : null;
-    } catch { return null; }
-  }
-  const illustration = data.artUrl && imageUrl(data.artUrl);
+const allowed = new Set("article section aside header div span p strong em b i small br hr blockquote h1 h2 h3 h4 h5 h6 ul ol li dl dt dd figure figcaption table caption thead tbody tfoot tr th td details summary pre code label".split(" "));
+const semanticClasses = new Set("read-aloud readaloud boxed-text gm-note gm-only secret spoiler amba-checklist amba-checklist--generic amba-checklist--subsystem amba-checklist--takeaways amba-checklist--preparation amba-checklist__grid amba-checklist__section amba-checklist__item amba-checklist__note prep-checklist prep-section prep-check prep-note skill-challenge skill-challenge--pf2e dc-table stat-row check-result".split(" "));
+
+export function renderPublishedContent(page, data, options = {}) {
+  const base = options.baseUrl || new URL(window.AMBA_GM_CONFIG?.apiBaseUrl || "/api/v1", location.href).origin;
+  const media = value => safeMediaUrl(value, base);
+  const illustration = !options.hideArt && media(data.artUrl);
   if (illustration) {
     const img = element("img");
     img.src = illustration;
     img.alt = data.title;
     page.append(img);
   }
-  if (data.bodyHtml) {
-    const content = element("div");
-    content.className = "gm-content";
-    const source = element("template");
-    source.innerHTML = data.bodyHtml;
-    const allowed = new Set("article section div span p strong em b i small br hr blockquote h1 h2 h3 h4 h5 h6 ul ol li dl dt dd figure figcaption table thead tbody tfoot tr th td details summary pre code".split(" "));
-    function copy(parent, nodes) {
-      for (const node of nodes) {
-        if (node.nodeType === Node.TEXT_NODE) { parent.append(node.textContent); continue; }
-        const tag = node.localName;
-        if (!tag || ["script","style","iframe","object","form","template","svg"].includes(tag)) continue;
-        if (tag === "img") {
-          const src = node.getAttribute("src");
-          const url = src && imageUrl(src);
-          if (url) {
-            const img = element("img");
-            img.src = url;
-            img.alt = node.getAttribute("alt") || "";
-            img.loading = "lazy";
-            parent.append(img);
+  if (!data.bodyHtml) return null;
+  const content = element("div");
+  content.className = "gm-content";
+  const source = element("template");
+  source.innerHTML = data.bodyHtml;
+  // Privacy markers must survive even if an authored element is not allowed
+  // in the GM renderer. Otherwise flattening can make GM-only text speakable.
+  function preserveSemantics(child, node) {
+    for (const name of node.classList) {
+      if (semanticClasses.has(name)) child.classList.add(name);
+      if (name === "amba-md-descriptive") child.classList.add("gm-read-aloud", "amba-md-descriptive");
+      if (name === "amba-md-gm") child.classList.add("gm-only");
+      // Mirror AMBA's authored read-aloud class convention, not all italic text.
+      const token = name.toLowerCase();
+      if (!["thread","breadcrumb","readonly","ready","already","spread","reader"].includes(token) &&
+          (token.includes("readaloud") || token.split(/[-_]+/).includes("read"))) child.classList.add("gm-read-aloud");
+    }
+  }
+  function copy(parent, nodes) {
+    for (const node of nodes) {
+      if (node.nodeType === Node.TEXT_NODE) { parent.append(node.textContent); continue; }
+      const tag = node.localName;
+      if (!tag || ["script","style","iframe","object","embed","form","template","svg"].includes(tag)) continue;
+      const embeddedId = node.getAttribute("data-synd-content-id");
+      if (embeddedId && node.classList.contains("syndication-artifact") && options.excludeArtifacts?.has(embeddedId)) continue;
+      if (tag === "img") {
+        const url = media(node.getAttribute("src"));
+        if (url) {
+          const img = element("img");
+          img.src = url;
+          img.alt = node.getAttribute("alt") || "";
+          img.loading = "lazy";
+          preserveSemantics(img, node);
+          parent.append(img);
+        }
+      } else if (tag === "a") {
+        const href = node.getAttribute("href");
+        const link = options.resolveReference?.(href, node.getAttribute("data-node-id"));
+        let child;
+        if (link?.kind === "internal" && options.openReference) {
+          child = button("", () => options.openReference(link.id));
+          child.className = "gm-reference-link";
+        } else if (link?.kind === "external" || (!link && media(href))) {
+          child = element("a");
+          child.href = link?.href || media(href);
+          child.target = "_blank";
+          child.rel = "noopener noreferrer";
+        } else {
+          child = element("span");
+          child.title = "Reference unavailable in this publication";
+        }
+        preserveSemantics(child, node);
+        copy(child, node.childNodes);
+        parent.append(child);
+      } else if (tag === "input" && node.getAttribute("type")?.toLowerCase() === "checkbox") {
+        const input = element("input");
+        input.type = "checkbox";
+        input.checked = node.hasAttribute("checked");
+        input.disabled = true;
+        input.title = "Published checklist — campaign tracking is not implemented";
+        preserveSemantics(input, node);
+        parent.append(input);
+      } else if (allowed.has(tag)) {
+        const child = element(tag);
+        preserveSemantics(child, node);
+        if (tag === "td" || tag === "th") {
+          for (const attr of ["colspan", "rowspan"]) {
+            const value = Number(node.getAttribute(attr));
+            if (Number.isInteger(value) && value >= 1 && value <= 100) child.setAttribute(attr, String(value));
           }
-        } else if (allowed.has(tag)) {
-          const child = element(tag);
-          copy(child, node.childNodes);
-          parent.append(child);
+        }
+        if (tag === "details" && node.hasAttribute("open")) child.open = true;
+        copy(child, node.childNodes);
+        parent.append(child);
+      } else {
+        const wrapper = element("span");
+        preserveSemantics(wrapper, node);
+        if (wrapper.classList.length) {
+          copy(wrapper, node.childNodes);
+          parent.append(wrapper);
         } else copy(parent, node.childNodes);
       }
     }
-    copy(content, source.content.childNodes);
-    page.append(content);
   }
+  copy(content, source.content.childNodes);
+  page.append(content);
+  return content;
 }
