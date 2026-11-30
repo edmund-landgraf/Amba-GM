@@ -143,7 +143,7 @@ export function createArtifactViewer(snapshot, index, readerUrl, { renderChecks 
     if (type === "random_table") decorateRandomTables(content, payload);
     if (type === "map") decorateMap(content, entry, payload);
     if (allowChecks && page.challenges?.length) renderChecks?.(parent, id);
-    if (type === "challenge" && !allowChecks && index.getPage(locationId)?.challenges?.length) {
+    if (type === "challenge" && !state.consulting && entry?.ownerId === locationId && index.getPage(locationId)?.challenges?.length) {
       parent.append(button("Record published check", () => {
         state.group = "checks"; state.documentId = null; state.consulting = false; state.back = []; paint();
       }));
@@ -160,7 +160,7 @@ export function createArtifactViewer(snapshot, index, readerUrl, { renderChecks 
     // an equivalent artifact also has extracted checkpoints.
     const tabs = [...groups, ...(checks.length ? [{ key: "checks", title: "Checks", items: [] }] : []),
       { key: "references", title: "References", items: [] }];
-    if (!tabs.some(tab => tab.key === state.group)) state.group = tabs.find(tab => tab.key === "checks")?.key ?? tabs[0].key;
+    if (!tabs.some(tab => tab.key === state.group)) state.group = tabs.find(tab => tab.key === "map")?.key ?? tabs.find(tab => tab.key === "challenge")?.key ?? tabs.find(tab => tab.key === "checks")?.key ?? tabs[0].key;
     const bar = element("div");
     bar.className = "gm-artifact-tabs";
     bar.setAttribute("role", "group");
