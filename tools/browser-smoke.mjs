@@ -164,11 +164,12 @@ try {
   await button("Checks").click();
   await button("Runoff check").click();
   await visible(page.getByText("The runoff is diverted.", { exact: true }));
+  assert.equal(await page.getByText("The symbol is visible.", { exact: true }).isVisible(), false);
   await button("Crossing check").click();
   await visible(page.getByText("The crossing is safe.", { exact: true }));
   await button("Shrine check").click();
   await button("Kota").click();
-  await page.getByRole("button", { name: "Success — The symbol is visible.", exact: true }).click();
+  await button("Success").getByText("The symbol is visible.", { exact: true }).click();
   await visible(page.getByRole("heading", { name: "Kota · Shrine check · Success", exact: true }));
   console.log("PASS: auto-connect, campaign creation, selected pregens, session start, navigation and accepted outcome");
 
@@ -194,22 +195,39 @@ try {
   await visible(page.getByRole("heading", { name: "Kota · Shrine check · Success", exact: true }));
   await button("End session 1").click();
   await visible(button("Start session 2"));
-  await history().click();
+  await visible(page.getByRole("heading", { name: "Session and outcome history", exact: true }));
   await visible(page.getByRole("heading", { name: "Session 1 · Completed", exact: true }));
   await page.getByText("Correct result", { exact: true }).click();
   await button("Correct Shrine check to Failure").click();
   await visible(page.getByRole("heading", { name: "Kota · Shrine check · Failure", exact: true }));
+  await button("Back to campaigns").click();
+  const firstCard = page.locator(".campaign-card").filter({ has: page.getByRole("heading", { name: "First table", exact: true }) });
+  await visible(firstCard.getByRole("heading", { name: "Previous completed session", exact: true }));
+  await visible(firstCard.getByText("Act 1 / Scene 1 / Shrine encounter", { exact: true }));
+  await firstCard.locator(".campaign-chronicles > summary").click();
+  await firstCard.locator(".chronicle-session > summary").click();
+  await visible(firstCard.getByText("No useful clue.", { exact: true }));
+  assert.equal(await firstCard.getByText("The symbol is visible.", { exact: true }).count(), 0);
+  const download = page.waitForEvent("download");
+  await firstCard.getByRole("button", { name: "Export session 1 chronicle" }).click();
+  const exported = await download;
+  assert.equal(exported.suggestedFilename(), "amba-gm-session-1.txt");
+  const { readFileSync } = await import("node:fs");
+  const exportedText = readFileSync(await exported.path(), "utf8");
+  assert.match(exportedText, /No useful clue\./);
+  assert.doesNotMatch(exportedText, /The symbol is visible/);
+  await firstCard.getByRole("button", { name: "Resume campaign", exact: true }).click();
   await button("Start session 2").click();
   await visible(button("End session 2"));
   await button("Remove outcome").click();
-  await visible(page.getByText("No accepted outcomes yet.", { exact: true }));
+  await visible(page.getByText("No accepted outcomes yet.", { exact: true }).first());
   await page.reload();
   await visible(page.locator("#module-panel"));
   await button("Open GM overview").click();
   await button("Manage campaigns").click();
   await campaignButton("First table", "Resume session 2").click();
   await history().click();
-  await visible(page.getByText("No accepted outcomes yet.", { exact: true }));
+  await visible(page.getByText("No accepted outcomes yet.", { exact: true }).first());
   assert.equal(await button("Other pregen").count(), 0);
   console.log("PASS: restart, fresh browser, persisted roster, resumed history, correction, removal and reload");
 
@@ -220,7 +238,7 @@ try {
   await button("Import PCs to campaign").click();
   await visible(button("Start session 1"));
   await history().click();
-  await visible(page.getByText("No accepted outcomes yet.", { exact: true }));
+  await visible(page.getByText("No accepted outcomes yet.", { exact: true }).first());
   console.log("PASS: second campaign isolated from first");
 
   const concurrent = await page.evaluate(async ({ moduleId, revision }) => {
