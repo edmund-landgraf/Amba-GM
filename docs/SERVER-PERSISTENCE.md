@@ -30,4 +30,6 @@ Browser-only campaigns are not automatically uploaded or discarded. The selector
 
 ## Verification
 
+Run all verification locally with `node tools/local-ci.mjs` from the checkout (Node 22.13+, locally installed Playwright and Chromium). To use an installed Chromium executable, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE`. An explicit `--skip-browser` reports partial completion only. No GitHub Actions runs or reruns are authorized; never substitute hosted CI for unavailable local tooling. The process regression uses disposable local SQLite and a mocked upstream to verify real GM restart and proxy failure behavior, not actual AMBA PostgreSQL acceptance.
+
 Node unit/integration tests exercise grant tampering/expiry, HTTP authorization, SQLite reopen and replay/version/account/module isolation. Chromium smoke uses a mock AMBA authorization endpoint but the real GM HTTP server and SQLite database; it restarts the server, opens a fresh browser profile, resumes history, checks another account and concurrent commands. The companion AMBA CI verifies canonicalization from the real published challenge extractor and API typecheck. A paired live deployment smoke test, review of auth origin/config, backup restore and private data access is still required before production rollout.
