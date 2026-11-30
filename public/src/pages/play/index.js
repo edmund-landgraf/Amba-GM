@@ -2,6 +2,7 @@ import { element, button } from "../../components/dom.js";
 import { renderPublishedContent } from "./published-content.js";
 import { indexPublishedAdventure } from "../../domain/published-adventure.js";
 import { createArtifactViewer } from "./artifact-viewer.js";
+import { createMediaControls } from "./media-controls.js";
 import { availableDegrees, degreeLabels, outcomeNarrative } from "../../domain/outcomes.js";
 import { activeSession } from "../../domain/campaigns.js";
 import { collectPlayerCharacters, containsPage, filterStoryTree, groupPagesByPlace, projectStoryActs, projectContainerNavigation, findNavigationOwner } from "../../domain/story-tree.js";
@@ -13,6 +14,7 @@ export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exi
   let currentId = null;
   let activeTab = "run";
   let closed = false;
+  const media = createMediaControls();
   const published = indexPublishedAdventure(snapshot);
   const viewer = createArtifactViewer(snapshot, published, readerUrl, { renderChecks });
   const selectedChecks = new Map();
@@ -23,6 +25,7 @@ export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exi
   const back = button("Back to campaigns", () => {
     if (busy) return;
     closed = true;
+    media.stop();
     pageShell?.classList.remove("gm-wide");
     root.remove();
     exit();
@@ -46,6 +49,7 @@ export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exi
 
   function setTab(tab) {
     activeTab = tab;
+    if (tab !== "run") media.stop();
     for (const [name, control] of Object.entries(tabButtons)) {
       const selected = name === tab;
       control.setAttribute("aria-selected", String(selected));
@@ -303,6 +307,7 @@ export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exi
     const data = published.getPage(id);
     if (!data) return;
     currentId = id;
+    media.enter(id);
     const heading = [];
     if (data.subtitle) heading.push(element("p", data.subtitle));
     const columns = element("div");
@@ -310,7 +315,9 @@ export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exi
     const read = element("section");
     read.className = "gm-narrative-pane";
     read.append(element("h3", "GM narrative"));
-    renderPublishedContent(read, data, viewer.narrativeOptions(id));
+    media.render(read, data);
+    const narrative = renderPublishedContent(read, data, { ...viewer.narrativeOptions(id), hideArt: true });
+    media.decorateNarrative(narrative);
     const actions = element("section");
     actions.className = "gm-mechanics-pane";
     viewer.mount(actions, id);
