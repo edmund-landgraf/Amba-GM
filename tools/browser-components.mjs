@@ -70,6 +70,65 @@ try {
   assert.equal(narration.feedback, "AMBA speech audio is unavailable.");
   console.log("PASS: sanitized content, private markers, exact voice and passage, checkbox fallback and TTS error");
 
+  // EWR-02: synthetic Freshwater Hollow-shaped narrative, not a live publication.
+  const sections = await page.evaluate(async module => {
+    const { createNarrativeSections } = await import(module);
+    const host = document.querySelector("#narrative");
+    const controller = createNarrativeSections();
+    const titles = ["Arrival at the spring", "The warning against fire", "Speaking with the Shades", "Passage granted", "Provocation and escalation", "Searching the hollow", "The Springstone Cache"];
+    const bodyHtml = '<article><h2>Freshwater Hollow</h2><p>Opening context</p>' + titles.map((title, i) =>
+      '<h3>' + title + '</h3><p>Guidance ' + i + '</p>' +
+      (i === 0 ? '<div class="read-aloud"><p>First passage.</p><span class="gm-only">Secret.</span></div>' :
+        i === 2 ? '<table><tr><td>Dialogue</td><td>Response</td></tr></table><a href="/reference">Consult NPC</a>' :
+        i === 5 ? '<h4>Nested heading</h4><p>Nested text</p>' : '')).join("") + '</article>';
+    const clicks = [];
+    const options = { baseUrl: "https://amba.example", resolveReference: () => ({ kind: "internal", id: "npc" }), openReference: id => clicks.push(id) };
+    function render(id, html = bodyHtml) {
+      host.replaceChildren();
+      const content = window.renderPublishedContent(host, { title: "Hollow", bodyHtml: html }, options);
+      const original = content.innerHTML;
+      controller.mount(content, id);
+      return { content, original };
+    }
+    const { content, original } = render("hollow");
+    const disclosures = () => [...content.querySelectorAll(".gm-narrative-section")];
+    const control = text => [...host.querySelectorAll("button")].find(node => node.textContent === text);
+    const initial = disclosures().map(d => d.open);
+    const labels = disclosures().map(d => d.firstElementChild.textContent);
+    const link = content.querySelector(".gm-reference-link");
+    const select = host.querySelector("select");
+    select.value = "2"; select.dispatchEvent(new Event("change"));
+    const jumped = disclosures()[2].open && document.activeElement === disclosures()[2].firstElementChild;
+    link.click();
+    control("Expand all").click();
+    const allOpen = disclosures().every(d => d.open);
+    control("Collapse all").click();
+    const allClosed = disclosures().every(d => !d.open);
+    disclosures()[4].open = true;
+    control("Full narrative").click();
+    const full = content.innerHTML === original && !content.querySelector(".gm-narrative-section") && content.querySelector(".gm-reference-link") === link;
+    control("Show sections").click();
+    const restored = disclosures().map(d => d.open);
+    controller.capture();
+    const short = render("short", "<h3>Only heading</h3><p>Short encounter</p>");
+    const shortFallback = short.content.innerHTML === short.original && !host.querySelector(".gm-narrative-tools");
+    const resumed = render("hollow").content;
+    const resumedState = [...resumed.querySelectorAll(".gm-narrative-section")].map(d => d.open);
+    const ambiguous = render("ambiguous", '<div><h3>A</h3><p>a</p><h3>B</h3><p>b</p><h3>C</h3><p>c</p></div><div><h3>D</h3><h3>E</h3><h3>F</h3></div>');
+    const ambiguousFallback = ambiguous.content.innerHTML === ambiguous.original;
+    const privateOnly = render("private", '<div class="gm-only"><h3>A</h3><h3>B</h3><h3>C</h3></div>');
+    const privateFallback = privateOnly.content.innerHTML === privateOnly.original;
+    return { labels, initial, jumped, clicks, allOpen, allClosed, full, restored, resumedState, shortFallback, ambiguousFallback, privateFallback };
+  }, moduleUrl("pages/play/narrative-sections.js"));
+  assert.equal(sections.labels.length, 7);
+  assert.equal(sections.labels[6], "The Springstone Cache");
+  assert.deepEqual(sections.initial, [true, false, false, false, false, false, false]);
+  assert.deepEqual(sections.restored, [false, false, false, false, true, false, false]);
+  assert.deepEqual(sections.resumedState, sections.restored);
+  assert.deepEqual(sections.clicks, ["npc"]);
+  for (const key of ["jumped", "allOpen", "allClosed", "full", "shortFallback", "ambiguousFallback", "privateFallback"]) assert.equal(sections[key], true, key);
+  console.log("PASS: narrative sections, jump, full fidelity, per-location state and conservative fallback");
+
   const view = await page.evaluate(() => {
     const host = document.querySelector("#viewer");
     const narrative = document.querySelector("#narrative");

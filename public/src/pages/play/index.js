@@ -10,6 +10,7 @@ import { renderCampaignView, renderSessionHistory } from "./campaign-views.js";
 import { createChallengeRenderer } from "./challenge-view.js";
 import { renderEncounterView } from "./encounter-view.js";
 import { renderStoryTree } from "./story-navigation.js";
+import { createNarrativeSections } from "./narrative-sections.js";
 
 export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exit, readerUrl, mountAfter) {
   let campaign = initialCampaign;
@@ -18,6 +19,8 @@ export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exi
   let activeTab = "run";
   let closed = false;
   const media = createMediaControls();
+  const narrativeSections = createNarrativeSections();
+  let renderedPageId = null;
   const published = indexPublishedAdventure(snapshot);
   const renderChecks = createChallengeRenderer({
     published,
@@ -60,7 +63,7 @@ export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exi
 
   function setTab(tab) {
     activeTab = tab;
-    if (tab !== "run") media.stop();
+    if (tab !== "run") { narrativeSections.capture(); media.stop(); }
     for (const [name, control] of Object.entries(tabButtons)) {
       const selected = name === tab;
       control.setAttribute("aria-selected", String(selected));
@@ -131,6 +134,7 @@ export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exi
   }
 
   function fillPage(title, ...nodes) {
+    renderedPageId = null;
     page.replaceChildren(tabBar, element("h2", title), ...nodes);
   }
 
@@ -152,8 +156,14 @@ export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exi
     if (!data) return;
     currentId = id;
     syncTreeSelection();
-    media.enter(id);
-    fillPage(data.title, ...renderEncounterView(data, id, { media, viewer }));
+    // Keep the live narrative, focus, disclosures and playback on same-page writes.
+    const mechanics = renderedPageId === id ? page.querySelector(".gm-mechanics-pane") : null;
+    if (mechanics) viewer.mount(mechanics, id);
+    else {
+      media.enter(id);
+      fillPage(data.title, ...renderEncounterView(data, id, { media, viewer, narrativeSections }));
+      renderedPageId = id;
+    }
     feedback.textContent = "";
   }
 

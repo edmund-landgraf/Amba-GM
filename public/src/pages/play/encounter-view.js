@@ -2,7 +2,7 @@ import { element } from "../../components/dom.js";
 import { renderPublishedContent } from "./published-content.js";
 
 /** Compose the current Run surface; navigation and campaign mutations remain outside. */
-export function renderEncounterView(data, id, { media, viewer }) {
+export function renderEncounterView(data, id, { media, viewer, narrativeSections }) {
   const heading = [];
   if (data.subtitle) heading.push(element("p", data.subtitle));
   const columns = element("div");
@@ -13,6 +13,7 @@ export function renderEncounterView(data, id, { media, viewer }) {
   media.render(read, data);
   const narrative = renderPublishedContent(read, data, { ...viewer.narrativeOptions(id), hideArt: true });
   media.decorateNarrative(narrative);
+  narrativeSections?.mount(narrative, id);
   const actions = element("section");
   actions.className = "gm-mechanics-pane";
   viewer.mount(actions, id);
