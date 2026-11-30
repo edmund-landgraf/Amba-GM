@@ -74,3 +74,35 @@ export function projectStoryActs(tree) {
   return projectStoryNodes(acts?.children);
 }
 
+
+/** Runtime navigation excludes standalone narrative and artifact rows. Keep
+ * the legacy story projection for existing history and saved narrative IDs. */
+export function projectContainerNavigation(tree) {
+  const root = (tree || []).find(node => node?.kind === "module");
+  if (!root) return [];
+  function containers(nodes) {
+    return (nodes || []).flatMap(node => {
+      if (node?.kind !== "container" || !storyContainerTypes.has(node.typeKey)) return [];
+      const children = containers(node.children);
+      if (node.typeKey === "folder" && !children.length) return [];
+      return [{ ...node, children }];
+    });
+  }
+  const acts = root.children?.find(node => node.typeKey === "acts");
+  const children = containers(acts?.children);
+  return root.pageId ? [{ ...root, children }] : children;
+}
+
+export function findNavigationOwner(tree, pageId) {
+  let result = null;
+  function walk(nodes, owner = null) {
+    for (const node of nodes || []) {
+      const next = (node.kind === "module" || node.kind === "container" && storyContainerTypes.has(node.typeKey)) && node.pageId ? node.pageId : owner;
+      if (node.pageId === pageId) { result = next; return true; }
+      if (walk(node.children, next)) return true;
+    }
+    return false;
+  }
+  if (pageId) walk(tree);
+  return result;
+}
