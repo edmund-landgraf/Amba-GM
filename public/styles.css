@@ -174,3 +174,13 @@ footer { margin: 37px 0 0; padding-top: 17px; border-top: 1px solid var(--line);
 .gm-layout .degree-choice:focus-visible { outline:2px solid var(--green); outline-offset:2px; }
 .gm-check-history { margin-top:.75rem; }
 @media(max-width:720px){.page.gm-wide{width:calc(100% - 16px)}}
+
+/* Narrative navigation is a presentation-only projection of the authored text. */
+.gm-narrative-navigation { display:flex; flex-wrap:wrap; align-items:center; gap:.35rem; margin:.55rem 0; }
+.gm-narrative-navigation select { min-width:0; max-width:100%; flex:1 1 12rem; }
+.gm-narrative-navigation button { font-size:.8rem; }
+.gm-narrative-section { border:1px solid var(--line); border-radius:6px; margin:.5rem 0; padding:.1rem .6rem; scroll-margin-top:1rem; }
+.gm-narrative-section > summary { cursor:pointer; padding:.4rem 0; }
+.gm-narrative-section > summary > :is(h1,h2,h3,h4,h5,h6) { display:inline; font-size:1rem; margin:0; }
+.gm-narrative-section > summary:focus-visible { outline:2px solid var(--green); outline-offset:2px; }
+.gm-narrative-navigation button[aria-pressed=true] { border-color:var(--green); font-weight:600; }

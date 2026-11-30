@@ -10,11 +10,14 @@ import { renderCampaignView, renderSessionHistory } from "./campaign-views.js";
 import { createChallengeRenderer } from "./challenge-view.js";
 import { renderEncounterView } from "./encounter-view.js";
 import { renderStoryTree } from "./story-navigation.js";
+import { releaseNarrativeSections } from "./narrative-sections.js";
 
 export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exit, readerUrl, mountAfter) {
   let campaign = initialCampaign;
   let busy = false;
   let currentId = null;
+  let mountedEncounter;
+  const sectionStates = new Map();
   let activeTab = "run";
   let closed = false;
   const media = createMediaControls();
@@ -36,6 +39,7 @@ export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exi
   const back = button("Back to campaigns", () => {
     if (busy) return;
     closed = true;
+    releaseMountedEncounter();
     media.stop();
     pageShell?.classList.remove("gm-wide");
     root.remove();
@@ -130,7 +134,14 @@ export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exi
     if (choice) choice.click();
   }
 
+  function releaseMountedEncounter() {
+    if (!mountedEncounter) return;
+    releaseNarrativeSections(sectionStates.get(mountedEncounter.id));
+    mountedEncounter = undefined;
+  }
+
   function fillPage(title, ...nodes) {
+    releaseMountedEncounter();
     page.replaceChildren(tabBar, element("h2", title), ...nodes);
   }
 
@@ -152,8 +163,19 @@ export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exi
     if (!data) return;
     currentId = id;
     syncTreeSelection();
-    media.enter(id);
-    fillPage(data.title, ...renderEncounterView(data, id, { media, viewer }));
+    // Outcome/session refreshes do not rebuild the authored narrative. Keep
+    // its DOM, section expansion, focus and media controls in place.
+    if (mountedEncounter?.id === id && page.contains(mountedEncounter.columns)) {
+      viewer.mount(mountedEncounter.actions, id);
+    } else {
+      releaseMountedEncounter();
+      media.enter(id);
+      if (!sectionStates.has(id)) sectionStates.set(id, {});
+      const nodes = renderEncounterView(data, id, { media, viewer, sectionState: sectionStates.get(id) });
+      const columns = nodes.at(-1);
+      fillPage(data.title, ...nodes);
+      mountedEncounter = { id, columns, actions: columns.lastElementChild };
+    }
     feedback.textContent = "";
   }
 

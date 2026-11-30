@@ -137,6 +137,86 @@ try {
   assert.match(view.firstResult, /^(1 — Quiet water|2 — Crab) \(not recorded\)$/);
   assert.deepEqual(errors, []);
   console.log("PASS: inherited map, pin consultation, three challenges, canonical checks, independent rolls, references/backlinks and retained narrative");
+  // Section projection uses sanitized, live DOM nodes and no server requests.
+  const sectionProjection = await page.evaluate(async url => {
+    const { mountNarrativeSections, releaseNarrativeSections } = await import(url);
+    const host = document.querySelector("#narrative");
+    host.replaceChildren();
+    const titles = ["Arrival at the spring", "The warning against fire", "Speaking with the Shades", "Passage granted", "Provocation and escalation", "Searching the hollow", "The Springstone Cache"];
+    const bodyHtml = '<article><h2>The Freshwater Hollow</h2><p>Opening guidance</p>' +
+      titles.map((title, i) => '<h3>' + title + '</h3><p>Body ' + i + '</p>' + (i === 2 ? '<h4>Prepared dialogue</h4><table><tr><td>Question</td><td>Reply</td></tr></table><a href="/m/module/npc/npc">Consult NPC</a>' : '') +
+      (i === 0 ? '<div class="amba-md-descriptive"><p>Welcome.</p><p class="gm-only">Private clue.</p></div>' : '')).join("") + '</article>';
+    let consulted = 0;
+    const content = window.renderPublishedContent(host, { title: "Hollow", bodyHtml }, {
+      baseUrl: "https://amba.example", resolveReference: () => ({ kind: "internal", id: "npc" }), openReference: () => consulted++,
+    });
+    const authored = content.innerHTML;
+    const originalLink = content.querySelector(".gm-reference-link");
+    const originalSecret = content.querySelector(".gm-only");
+    const state = {};
+    const mounted = mountNarrativeSections(content, state);
+    const controls = host.querySelector(".gm-narrative-navigation");
+    const button = label => [...controls.querySelectorAll("button")].find(b => b.textContent === label);
+    const sections = () => [...content.querySelectorAll(".gm-narrative-section")];
+    const labels = sections().map(d => d.querySelector("summary").textContent);
+    const initiallyOpen = sections().map(d => d.open);
+    const selector = controls.querySelector("select");
+    selector.value = "2";
+    selector.dispatchEvent(new Event("change"));
+    button("Jump").click();
+    const jumped = sections()[2].open && document.activeElement === sections()[2].firstElementChild;
+    originalLink.click();
+    button("Full narrative").click();
+    const exactFull = content.innerHTML === authored && content.querySelector(".gm-reference-link") === originalLink && content.querySelector(".gm-only") === originalSecret;
+    button("Full narrative").click();
+    const restored = sections()[0].open && sections()[2].open && sections().length === 7;
+    button("Collapse all").click();
+    const collapsed = sections().every(d => !d.open);
+    button("Expand all").click();
+    const expanded = sections().every(d => d.open);
+    const second = window.renderPublishedContent(host, { title: "Hollow", bodyHtml });
+    mountNarrativeSections(second, state);
+    const remounted = [...second.querySelectorAll(".gm-narrative-section")].every(d => d.open);
+    const short = window.renderPublishedContent(host, { title: "Short", bodyHtml: "<p>Ordinary encounter</p>" });
+    const shortOriginal = short.innerHTML;
+    const shortFallback = !mountNarrativeSections(short, {}) && short.innerHTML === shortOriginal;
+    const secret = window.renderPublishedContent(host, { title: "Secret", bodyHtml: '<div class="gm-only"><h3>Private A</h3><p>A</p><h3>Private B</h3><p>B</p></div>' });
+    const secretOriginal = secret.innerHTML;
+    const privateFallback = !mountNarrativeSections(secret, {}) && secret.innerHTML === secretOriginal;
+    // No event-loop yield: native toggle events from the old mount are queued.
+    const rapidState = {};
+    const rapidFirst = window.renderPublishedContent(host, { title: "Hollow", bodyHtml });
+    mountNarrativeSections(rapidFirst, rapidState);
+    rapidFirst.querySelectorAll(".gm-narrative-section")[1].open = true;
+    rapidFirst.remove();
+    const rapidSecond = window.renderPublishedContent(host, { title: "Hollow", bodyHtml });
+    mountNarrativeSections(rapidSecond, rapidState);
+    const rapidRemount = rapidSecond.querySelectorAll(".gm-narrative-section")[1].open;
+    rapidSecond.querySelectorAll(".gm-narrative-section")[2].open = true;
+    releaseNarrativeSections(rapidState);
+    const rapidRelease = rapidState.expanded.join(",") === "0,1,2" && !rapidState.mountToken;
+    const rapidThird = window.renderPublishedContent(host, { title: "Hollow", bodyHtml });
+    mountNarrativeSections(rapidThird, rapidState);
+    const rapidRestored = rapidThird.querySelectorAll(".gm-narrative-section")[2].open;
+    const fallback = html => {
+      const content = window.renderPublishedContent(host, { title: "Mixed", bodyHtml: html });
+      const original = content.innerHTML;
+      return !mountNarrativeSections(content, {}) && content.innerHTML === original;
+    };
+    const mixedFallback = fallback('<h2>Title</h2><h3>One</h3><p>A</p><h3>Two</h3><p>B</p><div><h3>Independent document</h3><p>C</p></div>');
+    const siblingFallback = fallback('<article><h3>One</h3><h3>Two</h3></article><div><h3>Independent document</h3><p>C</p></div>');
+    const nestedContent = window.renderPublishedContent(host, { title: "Nested", bodyHtml: '<h3>One</h3><p>A</p><h3>Two</h3><div><h4>Subheading</h4><p>B</p></div>' });
+    const nestedAllowed = mountNarrativeSections(nestedContent, {})?.sectionCount === 2;
+    return { count: mounted.sectionCount, labels, initiallyOpen, jumped, consulted, exactFull, restored, collapsed, expanded, remounted, shortFallback, privateFallback, rapidRemount, rapidRelease, rapidRestored, mixedFallback, siblingFallback, nestedAllowed };
+  }, moduleUrl("pages/play/narrative-sections.js"));
+  assert.equal(sectionProjection.count, 7);
+  assert.deepEqual(sectionProjection.labels, ["Arrival at the spring", "The warning against fire", "Speaking with the Shades", "Passage granted", "Provocation and escalation", "Searching the hollow", "The Springstone Cache"]);
+  assert.deepEqual(sectionProjection.initiallyOpen, [true, false, false, false, false, false, false]);
+  assert.equal(sectionProjection.consulted, 1);
+  for (const key of ["jumped", "exactFull", "restored", "collapsed", "expanded", "remounted", "shortFallback", "privateFallback", "rapidRemount", "rapidRelease", "rapidRestored", "mixedFallback", "siblingFallback", "nestedAllowed"]) assert.equal(sectionProjection[key], true, key);
+  assert.deepEqual(errors, []);
+  console.log("PASS: seven narrative sections, original node identity, jump, full view, expand/collapse, remount and private fallback");
+
   await page.evaluate(async ([workspaceUrl, campaignUrl]) => {
     const { openWorkspace } = await import(workspaceUrl);
     const { newCampaign, changeCampaign } = await import(campaignUrl);
@@ -157,7 +237,7 @@ try {
         ] }] }, { id: "pc", pageId: "pc", kind: "pc", title: "Kota" },
       ] }], pages: {
         module: { title: "Adventure", bodyHtml: "<p>Adventure overview</p>" }, act: { title: "Act", bodyHtml: "<p>Act guidance</p>" },
-        scene: { title: "Scene", bodyHtml: "<p>Scene guidance</p>" }, room: { title: "Room", bodyHtml: "<p>Room guidance</p>", challenges: [{ id: "check", title: "Room check", check: { dc: 16, skills: ["Nature"] }, degrees: { success: "It opens.", failure: "It stays shut." } }] },
+        scene: { title: "Scene", bodyHtml: "<p>Scene guidance</p>" }, room: { title: "Room", bodyHtml: "<h3>Arrival</h3><p>Room guidance</p><h3>Search</h3><p>Search guidance</p>", challenges: [{ id: "check", title: "Room check", check: { dc: 16, skills: ["Nature"] }, degrees: { success: "It opens.", failure: "It stays shut." } }] },
         note: { title: "Room note", bodyHtml: "<p>Legacy narrative</p>" }, challenge: { title: "Challenge document", bodyHtml: "<p>Full challenge</p>", typeKey: "challenge" }, pc: { title: "Kota", bodyHtml: "" },
       } };
     let now = Date.parse("2026-11-30T00:00:00Z");
@@ -198,16 +278,38 @@ try {
   await divider.focus(); await page.keyboard.press("End");
   assert.equal(await divider.getAttribute("aria-valuenow"), "420");
   await page.keyboard.press("Home"); assert.equal(await divider.getAttribute("aria-valuenow"), "180");
+  const sections = page.locator(".gm-narrative-section");
+  assert.equal(await sections.count(), 2);
+  assert.equal(await sections.nth(0).evaluate(node => node.open), true);
+  assert.equal(await sections.nth(1).evaluate(node => node.open), false);
+  await sections.nth(1).locator("summary").click();
+  await sections.nth(1).evaluate(node => { node.dataset.retained = "yes"; });
+  const beforeCheck = await page.evaluate(() => window.fixtureWrites.length);
   await button("Record published check").click();
   await button("Kota").click();
   assert.equal(await button("Success").getAttribute("aria-describedby"), "gm-degree-description-success");
   await button("Success").getByText("It opens.", { exact: true }).click();
   await heading("Kota · Room check · Success").waitFor();
   assert.equal(await page.evaluate(() => window.fixtureCampaign().outcomes[0].pageId), "room");
+  assert.equal(await sections.nth(1).getAttribute("data-retained"), "yes", "same narrative DOM retained on record");
+  assert.equal(await sections.nth(1).evaluate(node => node.open), true);
+  assert.equal(await page.evaluate(() => window.fixtureWrites.length), beforeCheck + 1, "view controls must not record campaign events");
+  // Force a same-task departure/return before the native toggle is delivered.
+  const rapidRoundTrip = await page.evaluate(() => {
+    const detail = document.querySelectorAll(".gm-narrative-section")[1];
+    detail.open = false;
+    const tab = name => [...document.querySelectorAll('[role="tab"]')].find(node => node.textContent === name);
+    tab("History").click();
+    tab("Run").click();
+    return !document.querySelectorAll(".gm-narrative-section")[1].open;
+  });
+  assert.equal(rapidRoundTrip, true, "rapid tab round-trip captures pending expansion state");
+  await sections.nth(1).locator("summary").click();
   await page.getByRole("tab", { name: "History", exact: true }).click();
   await heading("Kota · Room check · Success").waitFor();
   await page.getByRole("tab", { name: "Run", exact: true }).click();
   assert.equal(await nav.locator('[aria-current="page"]').count(), 1, "Run must restore its selected tree node");
+  assert.equal(await sections.nth(1).evaluate(node => node.open), true, "section state survives leaving and returning to Run");
   await page.getByRole("searchbox", { name: "Search published scenes" }).fill("");
   await button("Adventure (0)").click();
   await heading("Adventure").waitFor();
