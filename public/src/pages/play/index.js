@@ -15,6 +15,8 @@ export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exi
   let campaign = initialCampaign;
   let busy = false;
   let currentId = null;
+  let mountedEncounter;
+  const sectionStates = new Map();
   let activeTab = "run";
   let closed = false;
   const media = createMediaControls();
@@ -152,8 +154,18 @@ export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exi
     if (!data) return;
     currentId = id;
     syncTreeSelection();
-    media.enter(id);
-    fillPage(data.title, ...renderEncounterView(data, id, { media, viewer }));
+    // Outcome/session refreshes do not rebuild the authored narrative. Keep
+    // its DOM, section expansion, focus and media controls in place.
+    if (mountedEncounter?.id === id && page.contains(mountedEncounter.columns)) {
+      viewer.mount(mountedEncounter.actions, id);
+    } else {
+      media.enter(id);
+      if (!sectionStates.has(id)) sectionStates.set(id, {});
+      const nodes = renderEncounterView(data, id, { media, viewer, sectionState: sectionStates.get(id) });
+      const columns = nodes.at(-1);
+      mountedEncounter = { id, columns, actions: columns.lastElementChild };
+      fillPage(data.title, ...nodes);
+    }
     feedback.textContent = "";
   }
 
