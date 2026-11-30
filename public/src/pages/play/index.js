@@ -1,5 +1,7 @@
 import { element, button } from "../../components/dom.js";
 import { renderPublishedContent } from "./published-content.js";
+import { indexPublishedAdventure } from "../../domain/published-adventure.js";
+import { createArtifactViewer } from "./artifact-viewer.js";
 import { availableDegrees, degreeLabels, outcomeNarrative } from "../../domain/outcomes.js";
 import { activeSession } from "../../domain/campaigns.js";
 import { collectPlayerCharacters, containsPage, filterStoryTree, groupPagesByPlace, projectStoryActs } from "../../domain/story-tree.js";
@@ -11,6 +13,9 @@ export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exi
   let currentId = null;
   let activeTab = "run";
   let closed = false;
+  const published = indexPublishedAdventure(snapshot);
+  const viewer = createArtifactViewer(snapshot, published, readerUrl, { renderChecks });
+  const selectedChecks = new Map();
   const root = element("section");
   root.className = "gm-workspace";
   const pageShell = document.getElementById("app");
@@ -207,29 +212,29 @@ export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exi
     feedback.textContent = "";
   }
 
-  function show(id) {
-    if (!Object.hasOwn(snapshot.pages, id)) return;
-    currentId = id;
-    const data = snapshot.pages[id];
-    const heading = [];
-    if (data.subtitle) heading.push(element("p", data.subtitle));
-    const columns = element("div");
-    columns.className = "gm-node-panels";
-    const read = element("section");
-    read.append(element("h3", "At a glance"));
-    const chips = element("p");
-    chips.className = "gm-chips";
-    const challengeCount = data.challenges?.length || 0;
-    chips.append(
-      Object.assign(element("span", "Narrative"), { className: "chip" }),
-      Object.assign(element("span", challengeCount + " challenge" + (challengeCount === 1 ? "" : "s")), { className: "chip" }),
-    );
-    read.append(chips);
-    renderPublishedContent(read, data);
-    read.append(element("p", "Published material only — no authoring controls."));
-    const actions = element("section");
-    actions.append(element("h3", "Record what happened"));
-    for (const table of data.challenges || []) {
+  function renderChecks(actions, id) {
+    const data = published.getPage(id);
+    if (!data) return;
+    actions.append(element("h3", "Checks and outcomes"));
+    const tables = data.challenges || [];
+    const selection = tables.find(table => table.id === selectedChecks.get(id)) || tables[0];
+    if (tables.length > 1) {
+      const choices = element("div");
+      choices.className = "gm-artifact-choices";
+      choices.setAttribute("role", "group");
+      choices.setAttribute("aria-label", "Choose published check");
+      for (const table of tables) {
+        const control = button(table.title, () => {
+          selectedChecks.set(id, table.id);
+          actions.replaceChildren();
+          renderChecks(actions, id);
+        });
+        control.setAttribute("aria-pressed", String(table.id === selection?.id));
+        choices.append(control);
+      }
+      actions.append(choices);
+    }
+    for (const table of selection ? [selection] : []) {
       const block = element("section");
       block.className = "challenge-block";
       block.append(element("h4", table.title), element("p", [...(table.check.skills || []), "DC " + (table.check.dcLabel || table.check.dc)].join(" · ")));
@@ -243,9 +248,7 @@ export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exi
         block.append(accepted);
       }
       for (const degree of availableDegrees(table)) {
-        const row = element("div");
-        row.className = "degree-row";
-        const accept = button(degreeLabels[degree], () => {
+        const accept = button("", () => {
           const session = activeSession(campaign);
           if (!session || busy) return;
           const actor = pcs.get(selectedPc) || "Party";
@@ -256,9 +259,10 @@ export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exi
           });
         });
         accept.disabled = !activeSession(campaign);
-        accept.classList.add("degree-btn");
-        row.append(accept, element("p", table.degrees[degree]));
-        block.append(row);
+        accept.classList.add("degree-choice");
+        accept.setAttribute("aria-label", degreeLabels[degree] + " — " + table.degrees[degree]);
+        accept.append(element("strong", degreeLabels[degree]), element("span", table.degrees[degree]));
+        block.append(accept);
       }
       const dispositions = element("div");
       dispositions.className = "degree-row";
@@ -281,10 +285,32 @@ export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exi
       block.append(dispositions);
       actions.append(block);
     }
-    if (!data.challenges?.length) actions.append(element("p", "This node has no authored challenge buttons."));
+    if (!tables.length) actions.append(element("p", "No extractable published checks. Consult the full authored document."));
+    const history = element("details");
+    const count = campaign.outcomes.filter(item => item.pageId === id).length;
+    history.append(element("summary", "Challenge log (" + count + ")"));
+    history.open = count > 0;
     const log = element("section");
     renderHistory(log, id);
-    actions.append(log);
+    history.append(log);
+    actions.append(history);
+  }
+
+  function show(id) {
+    const data = published.getPage(id);
+    if (!data) return;
+    currentId = id;
+    const heading = [];
+    if (data.subtitle) heading.push(element("p", data.subtitle));
+    const columns = element("div");
+    columns.className = "gm-node-panels";
+    const read = element("section");
+    read.className = "gm-narrative-pane";
+    read.append(element("h3", "GM narrative"));
+    renderPublishedContent(read, data, viewer.narrativeOptions(id));
+    const actions = element("section");
+    actions.className = "gm-mechanics-pane";
+    viewer.mount(actions, id);
     columns.append(read, actions);
     fillPage(data.title, ...heading, columns);
     feedback.textContent = "";
@@ -300,7 +326,8 @@ export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exi
     const list = element("ul");
     for (const node of nodes) {
       const item = element("li");
-      const title = [node.areaCode, node.title].filter(Boolean).join(" ");
+      const count = node.kind === "container" ? published.artifactsFor(node.id).length : 0;
+      const title = [node.areaCode, node.title].filter(Boolean).join(" ") + (count ? " (" + count + ")" : "");
       let row = item;
       if (node.children?.length) {
         const branch = element("details");
