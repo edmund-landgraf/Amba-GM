@@ -89,10 +89,14 @@ async function openOverview() {
         if (snapshot.moduleId !== module.id || !snapshot.revision || !Array.isArray(snapshot.tree) || !snapshot.pages) throw new Error("Invalid published adventure.");
         const published = indexPublishedAdventure(snapshot);
         const coverage = published.artifactDataCoverage;
-        if (coverage.available < coverage.total) {
-          appendFact(facts, "Structured artifact data", `${coverage.available} / ${coverage.total} — republish to enable all artifact fields`);
-        } else {
-          appendFact(facts, "Structured artifact data", `${coverage.available} / ${coverage.total}`);
+        const coverageText = coverage.available < coverage.total
+          ? `${coverage.available} / ${coverage.total} — republish to enable all artifact fields`
+          : `${coverage.available} / ${coverage.total}`;
+        const previousCoverage = facts.querySelector("[data-artifact-coverage]");
+        if (previousCoverage) previousCoverage.textContent = coverageText;
+        else {
+          appendFact(facts, "Structured artifact data", coverageText);
+          facts.lastElementChild.dataset.artifactCoverage = "true";
         }
         if (usePreview) {
           const store = previewCampaignStore();
