@@ -4,7 +4,7 @@ import { indexPublishedAdventure } from "../../domain/published-adventure.js";
 import { createArtifactViewer } from "./artifact-viewer.js";
 import { availableDegrees, degreeLabels, outcomeNarrative } from "../../domain/outcomes.js";
 import { activeSession } from "../../domain/campaigns.js";
-import { collectPlayerCharacters, containsPage, filterStoryTree, groupPagesByPlace, projectStoryActs } from "../../domain/story-tree.js";
+import { collectPlayerCharacters, containsPage, filterStoryTree, groupPagesByPlace, projectStoryActs, projectContainerNavigation, findNavigationOwner } from "../../domain/story-tree.js";
 import { renderSessionControls } from "./session-controls.js";
 
 export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exit, readerUrl, mountAfter) {
@@ -139,7 +139,10 @@ export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exi
   function openPageFromCampaign(pageId) {
     activeTab = "run";
     setTab("run");
-    const choice = nav.querySelector('button[data-page-id="' + pageId + '"]');
+    const owner = findNavigationOwner(snapshot.tree, pageId);
+    if (!owner) return;
+    treeQuery = ""; search.value = ""; currentId = owner; renderTree();
+    const choice = [...nav.querySelectorAll("button[data-page-id]")].find(item => item.dataset.pageId === owner);
     if (choice) choice.click();
   }
 
@@ -326,12 +329,12 @@ export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exi
     const list = element("ul");
     for (const node of nodes) {
       const item = element("li");
-      const count = node.kind === "container" ? published.artifactsFor(node.id).length : 0;
-      const title = [node.areaCode, node.title].filter(Boolean).join(" ") + (count ? " (" + count + ")" : "");
+      const count = published.artifactsFor(node.id || node.pageId).length;
+      const title = [node.areaCode, node.title].filter(Boolean).join(" ") + " (" + count + ")";
       let row = item;
       if (node.children?.length) {
         const branch = element("details");
-        branch.open = forceOpen || depth <= 1 || containsPage(node, campaign.lastPageId);
+        branch.open = forceOpen || depth <= 1 || containsPage(node, currentId || resumePage);
         const summary = element("summary");
         branch.append(summary);
         const populate = () => {
@@ -374,6 +377,8 @@ export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exi
   }
 
   const story = projectStoryActs(snapshot.tree);
+  const navigation = projectContainerNavigation(snapshot.tree);
+  const resumePage = findNavigationOwner(snapshot.tree, campaign.lastPageId);
   nav.setAttribute("aria-label", "Story acts");
   const treeTop = element("div");
   treeTop.className = "treetop";
@@ -384,8 +389,10 @@ export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exi
   search.setAttribute("aria-label", "Search published scenes");
   const treeHost = element("div");
   function renderTree() {
-    const filtered = filterStoryTree(story, treeQuery);
+    const filtered = filterStoryTree(navigation, treeQuery);
     treeHost.replaceChildren(tree(filtered, 0, Boolean(treeQuery.trim())));
+    currentButton = [...nav.querySelectorAll("button[data-page-id]")].find(choice => choice.dataset.pageId === currentId);
+    currentButton?.setAttribute("aria-current", "page");
   }
   search.addEventListener("input", () => {
     treeQuery = search.value;
@@ -407,18 +414,53 @@ export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exi
   }
   selectPc("");
   const sidebar = element("aside");
-  sidebar.append(sessionControls, roster, nav);
-  layout.append(sidebar, page);
+  sidebar.append(nav);
+  const toolbar = element("div"); toolbar.className = "gm-workspace-toolbar";
+  const toggleTree = button("Hide adventure tree", () => {
+    const hidden = layout.classList.toggle("gm-tree-hidden");
+    sidebar.hidden = hidden; splitter.hidden = hidden;
+    toggleTree.textContent = hidden ? "Show adventure tree" : "Hide adventure tree";
+    toggleTree.setAttribute("aria-expanded", String(!hidden));
+  });
+  toggleTree.setAttribute("aria-expanded", "true");
+  const splitter = element("div");
+  splitter.className = "gm-tree-splitter";
+  splitter.tabIndex = 0;
+  splitter.setAttribute("role", "separator");
+  splitter.setAttribute("aria-orientation", "vertical");
+  splitter.setAttribute("aria-label", "Resize adventure tree");
+  let treeWidth = 240;
+  function resizeTree(value) {
+    treeWidth = Math.max(180, Math.min(420, value));
+    layout.style.setProperty("--gm-tree-width", treeWidth + "px");
+    splitter.setAttribute("aria-valuenow", String(treeWidth));
+  }
+  splitter.setAttribute("aria-valuemin", "180"); splitter.setAttribute("aria-valuemax", "420"); resizeTree(treeWidth);
+  splitter.addEventListener("pointerdown", event => {
+    if (event.button !== 0) return;
+    splitter.setPointerCapture(event.pointerId);
+    event.preventDefault();
+  });
+  splitter.addEventListener("pointermove", event => {
+    if (splitter.hasPointerCapture(event.pointerId)) resizeTree(event.clientX - layout.getBoundingClientRect().left);
+  });
+  splitter.addEventListener("keydown", event => {
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+    event.preventDefault();
+    resizeTree(event.key === "Home" ? 180 : event.key === "End" ? 420 : treeWidth + (event.key === "ArrowLeft" ? -20 : 20));
+  });
+  toolbar.append(toggleTree, sessionControls, roster);
+  layout.append(sidebar, splitter, page);
   const reader = element("a", "Read full syndication");
   reader.href = readerUrl;
   reader.target = "_blank";
   reader.rel = "noopener noreferrer";
-  root.append(back, reader, heading, feedback, layout);
+  root.append(back, reader, heading, toolbar, feedback, layout);
   mountAfter.after(root);
   refreshControls();
   setTab("run");
   const choices = [...nav.querySelectorAll("button[data-page-id]")];
-  const first = choices.find(choice => choice.dataset.pageId === campaign.lastPageId) || choices[0];
+  const first = choices.find(choice => choice.dataset.pageId === resumePage) || choices[0];
   if (first) {
     currentButton = first;
     first.setAttribute("aria-current", "page");
