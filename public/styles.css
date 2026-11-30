@@ -138,3 +138,18 @@ footer { margin: 37px 0 0; padding-top: 17px; border-top: 1px solid var(--line);
 
 .gm-layout .gm-map-pin { position:absolute; transform:translate(-50%,-50%); min-width:1.4rem; height:1.4rem; display:grid; place-items:center; border:1px solid #205b46; border-radius:50%; color:#205b46; background:white; font-weight:bold; margin:0; padding:0 .2rem; line-height:1; }
 .gm-map-current-pin { z-index:1; }
+
+/* Compact navigation stays independent of session and actor controls. */
+.gm-layout { grid-template-columns:minmax(0,var(--gm-tree-width,240px)) 8px minmax(0,1fr); gap:.35rem; }
+.gm-layout.gm-tree-hidden { grid-template-columns:minmax(0,1fr); }
+.gm-layout aside[hidden],.gm-tree-splitter[hidden] { display:none; }
+.gm-tree-splitter { cursor:col-resize; touch-action:none; background:#d5ded8; border-radius:3px; }
+.gm-tree-splitter:focus-visible { outline:2px solid var(--green); }
+.gm-workspace-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:.65rem; margin:.5rem 0; }
+.gm-workspace-toolbar fieldset { margin:0; min-width:0; }
+.gm-workspace-toolbar button[aria-pressed=true] { background:#205b46; color:white; }
+.gm-media-toolbar,.gm-voice-toolbar,.gm-read-aloud-controls { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; margin:.4rem 0; }
+.gm-content .gm-read-aloud { background:#edf3ed; border-left:3px solid #6c9978; padding:.65rem; margin:.6rem 0; }
+.gm-media-toolbar dialog { max-width:min(95vw,1200px); max-height:95vh; border:1px solid var(--line); border-radius:8px; }
+.gm-media-toolbar dialog img { display:block; max-height:80vh; object-fit:contain; margin:.5rem auto; }
+@media(max-width:720px){.gm-layout{grid-template-columns:minmax(0,1fr)}.gm-tree-splitter{display:none}}
