@@ -184,3 +184,11 @@ footer { margin: 37px 0 0; padding-top: 17px; border-top: 1px solid var(--line);
 .gm-narrative-section > summary > :is(h1,h2,h3,h4,h5,h6) { display:inline; font-size:1rem; margin:0; }
 .gm-narrative-section > summary:focus-visible { outline:2px solid var(--green); outline-offset:2px; }
 .gm-narrative-navigation button[aria-pressed=true] { border-color:var(--green); font-weight:600; }
+
+/* Read-aloud presentation: compact inline controls, independent of GM notes. */
+.gm-voice-toolbar { padding:.4rem .5rem; border:1px solid var(--line); border-radius:6px; }
+.gm-voice-toolbar select { max-width:100%; min-width:0; }
+.gm-read-aloud-controls { border-bottom:1px solid var(--line); padding-bottom:.4rem; }
+.gm-read-aloud-title { flex:1 1 10rem; }
+.gm-read-aloud-controls[data-narration-state=playing] { border-color:var(--green); }
+.gm-read-aloud-controls [role=status],.gm-voice-toolbar [role=status] { font-size:.8rem; overflow-wrap:anywhere; }

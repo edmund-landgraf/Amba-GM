@@ -1,5 +1,6 @@
 import { element, button } from "../../components/dom.js";
 import { safeMediaUrl } from "../../domain/artifact-context.js";
+import { READ_ALOUD_CLASSES, PRIVATE_CLASSES } from "./read-aloud.js";
 
 const allowed = new Set("article section aside header div span p strong em b i small br hr blockquote h1 h2 h3 h4 h5 h6 ul ol li dl dt dd figure figcaption table caption thead tbody tfoot tr th td details summary pre code label".split(" "));
 const semanticClasses = new Set("read-aloud readaloud boxed-text gm-note gm-only secret spoiler amba-checklist amba-checklist--generic amba-checklist--subsystem amba-checklist--takeaways amba-checklist--preparation amba-checklist__grid amba-checklist__section amba-checklist__item amba-checklist__note prep-checklist prep-section prep-check prep-note skill-challenge skill-challenge--pf2e dc-table stat-row check-result".split(" "));
@@ -26,11 +27,14 @@ export function renderPublishedContent(page, data, options = {}) {
       if (semanticClasses.has(name)) child.classList.add(name);
       if (name === "amba-md-descriptive") child.classList.add("gm-read-aloud", "amba-md-descriptive");
       if (name === "amba-md-gm") child.classList.add("gm-only");
-      // Mirror AMBA's authored read-aloud class convention, not all italic text.
-      const token = name.toLowerCase();
-      if (!["thread","breadcrumb","readonly","ready","already","spread","reader"].includes(token) &&
-          (token.includes("readaloud") || token.split(/[-_]+/).includes("read"))) child.classList.add("gm-read-aloud");
+      if (READ_ALOUD_CLASSES.includes(name)) child.classList.add("gm-read-aloud", name);
+      if (PRIVATE_CLASSES.includes(name.toLowerCase())) child.classList.add("gm-only", name.toLowerCase());
     }
+    // Hidden authored text remains visible to the GM, but is never spoken.
+    if (node.hasAttribute("hidden") || node.hasAttribute("inert") || node.getAttribute("aria-hidden")?.trim().toLowerCase() === "true" ||
+        node.style?.display === "none" || ["hidden", "collapse"].includes(node.style?.visibility) ||
+        node.style?.contentVisibility === "hidden")
+      child.classList.add("gm-only");
   }
   function copy(parent, nodes) {
     for (const node of nodes) {
