@@ -153,3 +153,24 @@ footer { margin: 37px 0 0; padding-top: 17px; border-top: 1px solid var(--line);
 .gm-media-toolbar dialog { max-width:min(95vw,1200px); max-height:95vh; border:1px solid var(--line); border-radius:8px; }
 .gm-media-toolbar dialog img { display:block; max-height:80vh; object-fit:contain; margin:.5rem auto; }
 @media(max-width:720px){.gm-layout{grid-template-columns:minmax(0,1fr)}.gm-tree-splitter{display:none}}
+
+/* Session chronicle and workspace finishing details. */
+.campaign-card { border:1px solid var(--line); border-radius:8px; padding:1rem; margin:.75rem 0; }
+.campaign-stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(115px,1fr)); gap:.5rem; margin:.6rem 0; }
+.campaign-stats div { padding:.6rem; border:1px solid var(--line); border-radius:5px; }
+.campaign-stats dt { font-size:.8rem; color:var(--muted); }
+.campaign-stats dd { margin:.25rem 0 0; font-weight:700; font-size:1.2rem; }
+.campaign-actions { display:flex; flex-wrap:wrap; gap:.5rem; margin-top:.75rem; }
+.campaign-chronicles,.chronicle-session,.session-chronicle { padding:.65rem; margin:.6rem 0; border:1px solid var(--line); border-radius:5px; }
+.campaign-chronicles summary,.chronicle-session summary,.gm-check-history summary { cursor:pointer; font-weight:600; }
+.chronicle-entries { padding-left:1.25rem; }
+.chronicle-entry { padding:.6rem 0; border-bottom:1px solid var(--line); overflow-wrap:anywhere; }
+.chronicle-entry:last-child { border-bottom:0; }
+.chronicle-text { white-space:pre-wrap; }
+.session-chronicle h4 { margin-top:0; }
+.gm-layout > aside { padding:.65rem; }
+.gm-narrative-pane .gm-content { font-size:14px; line-height:1.6; }
+.gm-layout .degree-choice span { min-width:0; overflow-wrap:anywhere; font-weight:normal; }
+.gm-layout .degree-choice:focus-visible { outline:2px solid var(--green); outline-offset:2px; }
+.gm-check-history { margin-top:.75rem; }
+@media(max-width:720px){.page.gm-wide{width:calc(100% - 16px)}}
