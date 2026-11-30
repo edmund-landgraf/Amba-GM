@@ -110,24 +110,37 @@ export function createArtifactViewer(snapshot, index, readerUrl, { renderChecks 
   function decorateMap(content, entry, payload) {
     const placement = index.getPage(locationId)?.metadata?.mapPlacement;
     const mapId = entry.data?.resolvedSource?.id || entry.id;
-    if (placement?.mapArtifactId !== mapId && placement?.mapArtifactId !== entry.id) return;
-    const x = placement.x, y = placement.y;
-    if (![x, y].every(v => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 1)) return;
     const expected = safeMediaUrl(payload?.url, baseUrl);
     if (!expected) return;
     const img = [...(content?.querySelectorAll("img") || [])].find(node => node.src === expected);
     if (!img) return;
+    const pins = new Map();
+    const valid = p => [p?.x, p?.y].every(v => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 1);
+    for (const field of ["encounterPlacements", "mapPlacements"]) {
+      for (const p of Array.isArray(payload?.[field]) ? payload[field] : []) {
+        const id = p?.containerId || p?.encounterId;
+        if (!id || !index.getPage(id) || !valid(p)) continue;
+        const meta = index.getPage(id)?.metadata?.mapPlacement;
+        pins.set(id, { ...p, dotNumber: meta?.mapArtifactId === mapId ? meta.dotNumber : undefined });
+      }
+    }
+    if ((placement?.mapArtifactId === mapId || placement?.mapArtifactId === entry.id) && valid(placement)) pins.set(locationId, placement);
+    if (!pins.size) return;
     const frame = element("div");
     frame.className = "gm-map-frame";
     img.before(frame);
     frame.append(img);
-    const pin = element("span", String(placement.dotNumber ?? "•"));
-    pin.className = "gm-map-current-pin";
-    pin.style.left = (x * 100) + "%";
-    pin.style.top = (y * 100) + "%";
-    pin.title = "Current location";
-    pin.setAttribute("aria-label", "Current location");
-    frame.append(pin);
+    for (const [id, p] of pins) {
+      const current = id === locationId;
+      const label = index.getPage(id)?.title || "Location";
+      const pin = current ? element("span", String(p.dotNumber ?? "•")) : button(String(p.dotNumber ?? "•"), () => openReference(id));
+      pin.className = current ? "gm-map-current-pin" : "gm-map-pin";
+      pin.style.left = (p.x * 100) + "%";
+      pin.style.top = (p.y * 100) + "%";
+      pin.title = current ? "Current location: " + label : "Consult " + label;
+      pin.setAttribute("aria-label", pin.title);
+      frame.append(pin);
+    }
   }
   function showDocument(parent, id, allowChecks = false) {
     const page = index.getPage(id);
