@@ -31,7 +31,7 @@ const snapshot = {
   pages: {
     act1: { title: "Act 1", challenges: [] },
     scene1: { title: "Scene 1", challenges: [] },
-    enc1: { title: "Shrine encounter", bodyHtml: '<p>Full GM guidance remains visible.</p><a data-node-id="33333333-3333-4333-8333-333333333333" href="/syndicate/smoke/n/33333333-3333-4333-8333-333333333333">Consult gate rules</a><section class="syndication-artifact" data-synd-content-id="11111111-1111-4111-8111-111111111111"><p>Duplicate embedded artifact</p></section>', challenges: [{
+    enc1: { title: "Shrine encounter", bodyHtml: '<p>Full GM guidance remains visible.</p><div class="amba-md-descriptive"><h5>Read aloud</h5><p>The chamber is silent.</p><div class="amba-md-gm">Private secret.</div></div><a data-node-id="33333333-3333-4333-8333-333333333333" href="/syndicate/smoke/n/33333333-3333-4333-8333-333333333333">Consult gate rules</a><section class="syndication-artifact" data-synd-content-id="11111111-1111-4111-8111-111111111111"><p>Duplicate embedded artifact</p></section>', challenges: [{
       id: "check1", title: "Shrine check", check: { skills: ["Nature"], dc: 16 },
       degrees: { success: "The symbol is visible.", failure: "No useful clue." }
     }] },
@@ -75,6 +75,9 @@ async function newPage(ownerId = "gm-smoke") {
   }));
   await context.route("**/api/v1/**", async route => {
     const path = new URL(route.request().url()).pathname;
+    if (path.endsWith("/tts/speak")) {
+      return route.fulfill({ status: 502, json: { error: "Mock speech unavailable" } });
+    }
     if (path.endsWith("/gm-runtime-authorize")) {
       const { ownerId: requestedOwner, ...operation } = route.request().postDataJSON();
       if (requestedOwner !== ownerId) return route.fulfill({ status: 403, json: { error: "Wrong account" } });
@@ -131,6 +134,22 @@ try {
   await button("Shrine encounter (2)").click();
   await visible(page.getByRole("heading", { name: "Shrine encounter", exact: true }));
   await visible(page.getByText("Full GM guidance remains visible.", { exact: true }));
+  await button("Hide adventure tree").click();
+  assert.equal(await page.getByRole("navigation", { name: "Story acts" }).isVisible(), false);
+  await visible(button("End session 1"));
+  await button("Show adventure tree").click();
+  const splitter = page.getByRole("separator", { name: "Resize adventure tree" });
+  await splitter.focus();
+  await page.keyboard.press("End");
+  assert.equal(await splitter.getAttribute("aria-valuenow"), "420");
+  await page.keyboard.press("Home");
+  assert.equal(await splitter.getAttribute("aria-valuenow"), "180");
+  await page.getByLabel("AMBA read-aloud voice").selectOption("en-GB-SoniaNeural");
+  const speech = page.waitForRequest(req => new URL(req.url()).pathname.endsWith("/tts/speak"));
+  await button("Play read-aloud").click();
+  const speechPayload = (await speech).postDataJSON();
+  assert.deepEqual(speechPayload, { text: "The chamber is silent.", gender: "female", voiceId: "en-GB-SoniaNeural" });
+  await visible(page.getByText("AMBA speech audio is unavailable.", { exact: true }));
   await visible(page.getByText("Check Nature DC 16.", { exact: true }));
   assert.equal(await page.getByText("Duplicate embedded artifact").count(), 0);
   await button("Random tables (1)").click();
