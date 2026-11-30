@@ -12,13 +12,14 @@ export function createArtifactViewer(snapshot, index, readerUrl, { renderChecks 
   function walk(nodes, path = [], ownerId = null) {
     for (const node of nodes || []) {
       const chain = [...path, node.title].filter(Boolean);
-      if (node.pageId && node.id === node.pageId && !breadcrumb.has(node.pageId)) breadcrumb.set(node.pageId, chain.join(" / "));
-      if (node.kind === "narrative" && ownerId && node.pageId && index.getPage(node.pageId)) {
+      const pageId = node.pageId ?? node.id;
+      if (pageId && (node.id == null || node.id === pageId) && !breadcrumb.has(pageId)) breadcrumb.set(pageId, chain.join(" / "));
+      if (node.kind === "narrative" && ownerId && pageId && index.getPage(pageId)) {
         const ids = narrativeIdsByOwner.get(ownerId) || [];
-        if (!ids.includes(node.pageId)) ids.push(node.pageId);
+        if (!ids.includes(pageId)) ids.push(pageId);
         narrativeIdsByOwner.set(ownerId, ids);
       }
-      const nextOwner = ["module", "container", "npc", "pc", "sidequest"].includes(node.kind) ? node.id : ownerId;
+      const nextOwner = ["module", "container", "npc", "pc", "sidequest"].includes(node.kind) ? (pageId ?? ownerId) : ownerId;
       walk(node.children, chain, nextOwner);
     }
   }
