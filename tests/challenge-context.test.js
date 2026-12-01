@@ -25,6 +25,7 @@ test("ambiguous duplicates and malformed or absent data remain read-only", () =>
   assert.equal(matchCanonicalChecks([canonical, { ...canonical, title: "Different" }], [doc]).matches.length, 0);
   assert.equal(matchCanonicalChecks([canonical], [doc, { ...doc, id: "second" }]).matches.length, 0);
   assert.deepEqual(matchCanonicalChecks(undefined, undefined), { matches: [], unmatched: [] });
+  assert.equal(matchCanonicalChecks([canonical], [doc, { ...doc, title: "Other document check" }]).matches.length, 0);
   assert.deepEqual(matchCanonicalChecks([canonical], [{ id: "bad" }]), { matches: [], unmatched: [{ id: "bad" }] });
 });
 test("a partial match never grants write access to unmatched definitions", () => {

@@ -13,7 +13,9 @@ export function createChallengeRenderer({ published, getCampaign, isBusy, getAct
     // authored challenge document and restore logical focus and history disclosure.
     const focused = actions.contains?.(document.activeElement)
       ? document.activeElement?.getAttribute("data-gm-check-action") : null;
-    const historyOpen = actions.querySelector?.(".gm-check-history")?.open;
+    const priorHistory = actions.querySelector?.(".gm-check-history");
+    const historyOpen = priorHistory?.open;
+    const priorCount = Number(priorHistory?.getAttribute("data-count") ?? 0);
     const openCorrections = new Set([...(actions.querySelectorAll?.("details[data-gm-check-detail][open]") || [])]
       .map(detail => detail.getAttribute("data-gm-check-detail")));
     actions.replaceChildren();
@@ -44,7 +46,7 @@ export function createChallengeRenderer({ published, getCampaign, isBusy, getAct
       block.className = "challenge-block";
       const dc = String(table.check.dcLabel || table.check.dc);
       block.append(element("h4", table.title), element("p", [...(table.check.skills || []), /^DC\b/i.test(dc) ? dc : "DC " + dc].join(" · ")));
-      block.append(element("small", "Published encounter check · record only an applicable authored outcome."));
+      block.append(element("small", "Published encounter check · records the selected degree, not an inferred approach or automatic consequences."));
       const recorded = campaign.outcomes.filter(item => item.pageId === id && item.tableId === table.id);
       if (recorded.length) {
         const latest = recorded[recorded.length - 1];
@@ -97,8 +99,12 @@ export function createChallengeRenderer({ published, getCampaign, isBusy, getAct
     const history = element("details");
     history.className = "gm-check-history";
     const count = campaign.outcomes.filter(item => item.pageId === id).length;
-    history.append(element("summary", "Challenge log (" + count + ")"));
-    history.open = historyOpen ?? count > 0;
+    const historySummary = element("summary", "Challenge log (" + count + ")");
+    historySummary.setAttribute("data-gm-check-action", "history");
+    history.append(historySummary);
+    history.setAttribute("data-count", String(count));
+    // Surface the first outcome, then honor the GM's disclosure choice.
+    history.open = count > 0 && priorCount === 0 ? true : historyOpen ?? count > 0;
     const log = element("section");
     renderHistory(log, id);
     history.append(log);

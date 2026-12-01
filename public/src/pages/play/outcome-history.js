@@ -21,7 +21,9 @@ export function renderOutcomeHistory(log, { snapshot, campaign, mutate }, pageId
     if (choices.length) {
       const details = element("details");
       details.setAttribute("data-gm-check-detail", entry.key);
-      details.append(element("summary", "Correct result"));
+      const summary = element("summary", "Correct result");
+      summary.setAttribute("data-gm-check-action", "correction:" + entry.key);
+      details.append(summary);
       for (const degree of choices) {
         const control = button(degreeLabels[degree], () => {
           void mutate({ type: "correct", key: entry.key, pageId: entry.pageId, table, degree }, "Outcome corrected.");
