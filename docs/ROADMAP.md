@@ -64,3 +64,18 @@ This workstream refines M1/M2 without replacing the MVP checklist. Phase B produ
 - [ ] EWR-08 (P3): Campaign-wide state and storyline projection, Phase C or later.
 
 Validate locally against Freshwater Hollow, a combat-heavy encounter, a complex mechanical challenge and legacy snapshots. Use `node tools/local-ci.mjs`; GitHub Actions is not authorized.
+
+## Considered: play-materials board (CampaignARKS reference)
+
+Reviewed 2026-12-01 from CampaignARKS screens (home, Play Materials kanban). This is a prep and authoring surface: documents move through Proposed, Idea, Ready, and Used, grouped by Scene Outline, Encounter, and Secrets & Hooks, with arc filters and a quick-create palette (NPC, location, encounter, session, and so on).
+
+**Do not port that board into Amba-GM.** It would add a second authoring store, freeform titles, and text documents. Those belong in AMBA. The live runtime stays button-only and read-only against the published snapshot ([PRODUCT.md](./PRODUCT.md)).
+
+**Useful signal to keep in mind for later workspace work:**
+
+- Ready versus used is the only status pair that maps onto the table. Unrecorded, recorded, skipped, and not applicable already cover that. A separate Proposed/Idea column does not.
+- Grouping by material kind (scene, encounter, secret) is already the adventure tree plus contextual artifacts. A kanban would duplicate navigation.
+- “Next / last session” and a count of ready-to-run items are session chrome, not a new document type. If a later pass shows the next authored beat, derive it from the tree and existing session position.
+- Secrets stay GM-only. A board that lists them beside ready encounters is easy to overshare; any player projection remains a separate decision (M5).
+
+No roadmap box changes from this review. EWR-07 and EWR-08 still require contract approval after Phase B.
