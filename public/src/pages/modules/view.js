@@ -5,7 +5,10 @@ export const markup = `
         <h2>Connect to your AMBA modules</h2>
         <p>AMBA GM uses your existing AMBA sign-in. It does not ask for or store your password.</p>
       </div>
-      <button id="connect-button" class="button primary">Connect to AMBA</button>
+      <div class="panel-actions panel-actions--cluster">
+        <button id="connect-button" class="button primary">Connect to AMBA</button>
+        <a id="sign-in-amba" class="button secondary" target="_blank" rel="noreferrer">Sign in to AMBA</a>
+      </div>
     </section>
     <section id="module-panel" class="panel hidden" aria-labelledby="module-heading">
       <div class="panel-copy">
@@ -13,8 +16,7 @@ export const markup = `
         <h2 id="module-heading">Choose an adventure to run</h2>
         <p>Play Now lists published modules with a full syndication. Drafts stay in Authoring.</p>
       </div>
-      <div id="module-list" class="module-list"></div>
-      <div id="module-card" class="module-card hidden"></div>
+      <div id="module-list" class="module-list" role="list"></div>
       <div class="panel-actions">
         <button id="refresh-button" class="button secondary">Refresh list</button>
         <button id="open-overview-button" class="button primary" disabled>Open GM overview</button>

@@ -58,6 +58,7 @@ Reference UX: [`play-now-mockups.html`](./play-now-mockups.html) screens **01–
 - [x] Skip / not applicable as distinct recorded states (not the same as “never clicked”).
 - [x] When GM server persistence is off, **Manage campaigns** uses IndexedDB so resume works after refresh.
 - [x] Party setup shows WGUI/Foundry as future sources; Campaign tab groups nodes by scene.
+- [x] Local dev: loopback `config.js`, **Sign in to AMBA**, and overview note without authoring `unreleasedChanges` warning.
 
 ### Phase B — Production ledger (AMBA + VPS)
 
@@ -116,10 +117,9 @@ Reference UX: [`play-now-mockups.html`](./play-now-mockups.html) screens **01–
 npm run dev
 ```
 
-Open **http://127.0.0.1:3010** (not `localhost`, so it matches `AMBA_GM_RUNTIME_ORIGIN` if you add a secret later).
+Open **http://127.0.0.1:3010** (not `localhost`, so it matches `AMBA_GM_RUNTIME_ORIGIN` if you add a secret later). Run local AMBA API (`3101`) and UI (`5190`); `config.js` selects those automatically on loopback.
 
-1. In the same browser, sign in at the AMBA URL in `public/config.js` (e.g. unwhelm.online).
-2. **Connect to AMBA** → pick a **published** module → **Open GM overview**.
+1. **Sign in to AMBA** (same browser), then **Connect to AMBA** → pick a **published** module → **Open GM overview**.
 3. **Browse adventure** — one-off tab; outcomes are not saved.
 4. **Manage campaigns** — SQLite/Postgres when configured; otherwise **this browser** (IndexedDB, survives refresh).
 

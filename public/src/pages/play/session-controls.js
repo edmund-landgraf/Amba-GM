@@ -11,5 +11,10 @@ export function renderSessionControls(root, campaign, { start, end, busy, revisi
   action.disabled = busy;
   action.className = session ? "button secondary" : "button primary";
   root.append(action);
-  if (!session) root.append(element("p", "Browse the adventure freely. Start a session to record results."));
+  if (!session) {
+    const hint = element("p", "Browse freely. Press Start session to begin recording — creating a campaign alone does not start a session.");
+    hint.id = "session-hint";
+    action.setAttribute("aria-describedby", "session-hint");
+    root.append(hint);
+  }
 }
