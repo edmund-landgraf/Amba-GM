@@ -475,6 +475,7 @@ try {
   await heading("Kota · Room check · Success").waitFor();
   assert.equal(await page.evaluate(() => window.fixtureCampaign().outcomes[0].pageId), "room");
   assert.equal(await page.evaluate(() => window.fixtureCampaign().outcomes[0].tableId), "check");
+  assert.equal(await page.locator(".gm-check-history > summary").textContent(), "Challenge log (1)");
   assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("data-gm-check-action")), "degree:check:success", "recording restores focus to the canonical action");
   assert.equal(await page.evaluate(() => window.fixtureChallengeDocument === document.querySelector(".gm-artifact-body .gm-content") && window.fixtureChallengeDocument.querySelector("details").open), true, "recording preserves the authored document and disclosure state");
   assert.equal(await sections.nth(1).getAttribute("data-retained"), "yes", "same narrative DOM retained on record");

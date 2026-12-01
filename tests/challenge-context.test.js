@@ -32,3 +32,13 @@ test("a partial match never grants write access to unmatched definitions", () =>
   const other = { ...doc, id: "unmatched", check: { ...doc.check, dc: 18 } };
   assert.deepEqual(matchCanonicalChecks([canonical], [other, doc]), { matches: [canonical], unmatched: [other] });
 });
+
+test("malformed or extended definitions cannot silently match a canonical check", () => {
+  for (const changed of [
+    { ...doc, check: { ...doc.check, dc: 0 } },
+    { ...doc, check: { ...doc.check, dc: 17.5 } },
+    { ...doc, degrees: { ...doc.degrees, other: "Unrecognized result" } },
+    { ...doc, degrees: { ...doc.degrees, criticalFailure: "" } },
+    { ...doc, effect: { ...doc.effect, unknown: true } },
+  ]) assert.equal(matchCanonicalChecks([canonical], [changed]).matches.length, 0);
+});

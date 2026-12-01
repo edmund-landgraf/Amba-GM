@@ -2,9 +2,10 @@ import { element, button } from "../../components/dom.js";
 import { availableDegrees, degreeLabels, outcomeNarrative } from "../../domain/outcomes.js";
 import { storyPageIndex } from "../../domain/chronicles.js";
 
-export function renderOutcomeHistory(log, { snapshot, campaign, mutate }, pageId = null, sessionId = null) {
+export function renderOutcomeHistory(log, { snapshot, campaign, mutate }, pageId = null, sessionId = null, tableIds = null) {
   log.replaceChildren(element("h3", pageId ? "Recorded outcomes" : "Outcome history"));
-  const entries = campaign.outcomes.filter(item => (pageId === null || item.pageId === pageId) && (sessionId === null || item.sessionId === sessionId)).sort((a, b) => Date.parse(a.recordedAt) - Date.parse(b.recordedAt));
+  const allowed = tableIds == null ? null : new Set(tableIds);
+  const entries = campaign.outcomes.filter(item => (pageId === null || item.pageId === pageId) && (sessionId === null || item.sessionId === sessionId) && (!allowed || allowed.has(item.tableId))).sort((a, b) => Date.parse(a.recordedAt) - Date.parse(b.recordedAt));
   const sourceIndex = storyPageIndex(snapshot, campaign.revision);
   if (!entries.length) log.append(element("p", "No accepted outcomes yet."));
   for (const entry of entries) {

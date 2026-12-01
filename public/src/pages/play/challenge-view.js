@@ -98,15 +98,15 @@ export function createChallengeRenderer({ published, getCampaign, isBusy, getAct
     if (!tables.length) actions.append(element("p", "No extractable published checks. Consult the full authored document."));
     const history = element("details");
     history.className = "gm-check-history";
-    const count = campaign.outcomes.filter(item => item.pageId === id).length;
+    const count = campaign.outcomes.filter(item => item.pageId === id && (!allowed || allowed.has(item.tableId))).length;
     const historySummary = element("summary", "Challenge log (" + count + ")");
     historySummary.setAttribute("data-gm-check-action", "history");
     history.append(historySummary);
     history.setAttribute("data-count", String(count));
     // Surface the first outcome, then honor the GM's disclosure choice.
-    history.open = count > 0 && priorCount === 0 ? true : historyOpen ?? count > 0;
+    history.open = count > 0 && priorCount === 0 ? true : (historyOpen ?? count > 0);
     const log = element("section");
-    renderHistory(log, id);
+    renderHistory(log, id, null, tableIds);
     history.append(log);
     actions.append(history);
     for (const detail of actions.querySelectorAll?.("details[data-gm-check-detail]") || []) {

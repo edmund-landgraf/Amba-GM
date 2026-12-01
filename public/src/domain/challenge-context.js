@@ -5,7 +5,13 @@ import { availableDegrees } from "./outcomes.js";
 // Do not infer equivalence from titles, skill names, DCs or ordinal positions alone.
 function definitionKey(table) {
   if (typeof table?.id !== "string" || !table.id || typeof table.title !== "string" ||
-      !table.title.trim() || !Number.isFinite(table.check?.dc)) return null;
+      !table.title.trim() || !Number.isSafeInteger(table.check?.dc) || table.check.dc <= 0) return null;
+  if (table.check.dcLabel != null && typeof table.check.dcLabel !== "string") return null;
+  if (table.effect != null && (typeof table.effect !== "object" || Array.isArray(table.effect) ||
+      Object.keys(table.effect).some(key => !["kind", "save", "damage", "halfOnSuccess"].includes(key)))) return null;
+  if (!table.degrees || typeof table.degrees !== "object" || Array.isArray(table.degrees) ||
+      Object.keys(table.degrees).some(key => !["criticalSuccess", "success", "failure", "criticalFailure"].includes(key) ||
+        typeof table.degrees[key] !== "string" || !table.degrees[key].trim())) return null;
   const degrees = availableDegrees(table);
   if (!degrees.length || !Array.isArray(table.check.skills ?? []) ||
       (table.check.skills ?? []).some(skill => typeof skill !== "string" || !skill.trim())) return null;

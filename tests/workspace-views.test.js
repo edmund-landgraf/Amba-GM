@@ -173,12 +173,12 @@ test("reference index excludes embedded copies, includes shortcuts and deduplica
 
 test("integrated check region records only the supplied canonical owner IDs", t => {
   withDom(t);
-  const root = new NodeDouble("section"), calls = [];
+  const root = new NodeDouble("section"), calls = [], historyArgs = [];
   const render = createChallengeRenderer({
     published: { getPage: () => ({ challenges: [table, second] }) },
     getCampaign: () => ({ sessions: [session], outcomes: [] }),
     isBusy: () => false, getActor: () => ({ actor: "Party", pcId: null }),
-    mutate: command => calls.push(command), afterRecord: () => {}, renderHistory: () => {},
+    mutate: command => calls.push(command), afterRecord: () => {}, renderHistory: (...args) => historyArgs.push(args.slice(1)),
   });
   render(root, "room", { tableIds: [second.id], heading: "Record this challenge" });
   assert.match(root.textContent, /Record this challenge/);
@@ -187,6 +187,23 @@ test("integrated check region records only the supplied canonical owner IDs", t 
   button(root, "SuccessSpoken route").click();
   assert.equal(calls[0].table, second);
   assert.equal(calls[0].pageId, "room");
+  assert.deepEqual(historyArgs.at(-1), ["room", null, [second.id]]);
   render(root, "room", { tableIds: [] });
   assert.equal(all(root, n => n.tag === "button").length, 0);
+});
+
+test("integrated history excludes unrelated checks without changing the full location history", t => {
+  withDom(t);
+  const root = new NodeDouble("section"), calls = [];
+  const row = { key: "r1", pageId: "room", tableId: table.id, table: table.title, actor: "Party", degree: "success", label: "Success", outcomeText: "Spoken route", sessionId: "s1", recordedAt: session.startedAt };
+  const campaign = { revision: "r1", sessions: [session], outcomes: [row, { ...row, key: "r2", tableId: second.id, table: second.title }] };
+  const snapshot = { revision: "r1", tree: [], pages: { room: { title: "Room", challenges: [table, second] } } };
+  const options = { snapshot, campaign, mutate: command => calls.push(command) };
+  renderOutcomeHistory(root, options, "room", null, [second.id]);
+  assert.doesNotMatch(root.textContent, /Responding to the Shades/);
+  assert.match(root.textContent, /Second check/);
+  button(root, "Remove outcome").click();
+  assert.deepEqual(calls, [{ type: "remove", key: "r2" }]);
+  renderOutcomeHistory(root, options, "room");
+  assert.equal(all(root, child => child.tag === "button" && child.textContent === "Remove outcome").length, 2);
 });

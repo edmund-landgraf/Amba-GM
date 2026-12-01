@@ -137,12 +137,14 @@ export function createArtifactViewer(snapshot, index, readerUrl, { renderChecks 
       details.append(pre);
       parent.append(details);
     }
-    if (type === "challenge" && !state.consulting && entry?.ownerId === locationId) {
+    // Referenced shortcuts are consultation copies, not native owned challenges.
+    if (type === "challenge" && !state.consulting && entry?.ownerId === locationId && entry.typeKey === "challenge" && !entry.data?.broken && !page.metadata?.shortcutBroken) {
       const canonical = index.getPage(locationId)?.challenges || [];
       const { matches, unmatched } = matchCanonicalChecks(canonical, page.challenges);
       if (matches.length) {
         if (unmatched.length) parent.append(element("p", "Other document checks have no unambiguous published encounter identity and remain read-only."));
         mountChecks(parent, locationId, { tableIds: matches.map(table => table.id), heading: "Record this challenge" });
+        parent.append(element("small", "Only this challenge’s matched outcomes appear in its log. The Checks tab contains all location checks."));
       } else {
         parent.append(element("p", canonical.length
           ? "No unambiguous match to a published encounter check. This document is read-only; use location checks only when applicable."
