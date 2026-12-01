@@ -5,12 +5,23 @@ import { activeSession } from "../../domain/campaigns.js";
 /** View-local selection; all campaign writes go through the workspace callback. */
 export function createChallengeRenderer({ published, getCampaign, isBusy, getActor, mutate, afterRecord, renderHistory }) {
   const selectedChecks = new Map();
-  function renderChecks(actions, id) {
+  function renderChecks(actions, id, { tableIds, heading = "Checks and outcomes" } = {}) {
     const campaign = getCampaign();
     const data = published.getPage(id);
     if (!data) return;
-    actions.append(element("h3", "Checks and outcomes"));
-    const tables = data.challenges || [];
+    // The region is the only part rebuilt after an outcome; preserve the
+    // authored challenge document and restore logical focus and history disclosure.
+    const focused = actions.contains?.(document.activeElement)
+      ? document.activeElement?.getAttribute("data-gm-check-action") : null;
+    const historyOpen = actions.querySelector?.(".gm-check-history")?.open;
+    const openCorrections = new Set([...(actions.querySelectorAll?.("details[data-gm-check-detail][open]") || [])]
+      .map(detail => detail.getAttribute("data-gm-check-detail")));
+    actions.replaceChildren();
+    const title = element("h3", heading);
+    title.tabIndex = -1;
+    actions.append(title);
+    const allowed = tableIds == null ? null : new Set(tableIds);
+    const tables = (data.challenges || []).filter(table => !allowed || allowed.has(table.id));
     const selection = tables.find(table => table.id === selectedChecks.get(id)) || tables[0];
     if (tables.length > 1) {
       const choices = element("div");
@@ -20,10 +31,10 @@ export function createChallengeRenderer({ published, getCampaign, isBusy, getAct
       for (const table of tables) {
         const control = button(table.title, () => {
           selectedChecks.set(id, table.id);
-          actions.replaceChildren();
-          renderChecks(actions, id);
+          renderChecks(actions, id, { tableIds, heading });
         });
         control.setAttribute("aria-pressed", String(table.id === selection?.id));
+        control.setAttribute("data-gm-check-action", "choose:" + table.id);
         choices.append(control);
       }
       actions.append(choices);
@@ -31,7 +42,9 @@ export function createChallengeRenderer({ published, getCampaign, isBusy, getAct
     for (const table of selection ? [selection] : []) {
       const block = element("section");
       block.className = "challenge-block";
-      block.append(element("h4", table.title), element("p", [...(table.check.skills || []), "DC " + (table.check.dcLabel || table.check.dc)].join(" · ")));
+      const dc = String(table.check.dcLabel || table.check.dc);
+      block.append(element("h4", table.title), element("p", [...(table.check.skills || []), /^DC\b/i.test(dc) ? dc : "DC " + dc].join(" · ")));
+      block.append(element("small", "Published encounter check · record only an applicable authored outcome."));
       const recorded = campaign.outcomes.filter(item => item.pageId === id && item.tableId === table.id);
       if (recorded.length) {
         const latest = recorded[recorded.length - 1];
@@ -40,6 +53,8 @@ export function createChallengeRenderer({ published, getCampaign, isBusy, getAct
         accepted.append(element("strong", "Recorded · " + latest.actor + " · " + latest.label));
         accepted.append(document.createTextNode(" — " + (latest.outcomeText || "")));
         block.append(accepted);
+      } else {
+        block.append(element("p", "Not yet recorded."));
       }
       for (const degree of availableDegrees(table)) {
         const accept = button("", () => {
@@ -52,6 +67,7 @@ export function createChallengeRenderer({ published, getCampaign, isBusy, getAct
         accept.disabled = !activeSession(campaign);
         accept.classList.add("degree-choice");
         accept.setAttribute("aria-label", degreeLabels[degree]);
+        accept.setAttribute("data-gm-check-action", "degree:" + table.id + ":" + degree);
         const description = element("span", table.degrees[degree]);
         description.id = "gm-degree-description-" + degree;
         accept.setAttribute("aria-describedby", description.id);
@@ -71,6 +87,7 @@ export function createChallengeRenderer({ published, getCampaign, isBusy, getAct
         });
         control.disabled = !activeSession(campaign);
         control.classList.add("degree-btn", "secondary");
+        control.setAttribute("data-gm-check-action", type + ":" + table.id);
         dispositions.append(control);
       }
       block.append(dispositions);
@@ -81,11 +98,19 @@ export function createChallengeRenderer({ published, getCampaign, isBusy, getAct
     history.className = "gm-check-history";
     const count = campaign.outcomes.filter(item => item.pageId === id).length;
     history.append(element("summary", "Challenge log (" + count + ")"));
-    history.open = count > 0;
+    history.open = historyOpen ?? count > 0;
     const log = element("section");
     renderHistory(log, id);
     history.append(log);
     actions.append(history);
+    for (const detail of actions.querySelectorAll?.("details[data-gm-check-detail]") || []) {
+      detail.open = openCorrections.has(detail.getAttribute("data-gm-check-detail"));
+    }
+    if (focused) {
+      const next = [...(actions.querySelectorAll?.("[data-gm-check-action]") || [])]
+        .find(control => control.getAttribute("data-gm-check-action") === focused && !control.disabled);
+      (next || title).focus?.({ preventScroll: true });
+    }
   }
 
   return renderChecks;

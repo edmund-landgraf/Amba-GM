@@ -201,3 +201,7 @@ footer { margin: 37px 0 0; padding-top: 17px; border-top: 1px solid var(--line);
 .gm-prepared-dialogue [hidden] { display:none !important; }
 .gm-npc-list .gm-reference-row { margin:.35rem 0; }
 .gm-reference-unavailable { font-style:italic; }
+
+/* EWR-05: recording region stays beside the full authored challenge. */
+.gm-integrated-checks { border-top:1px solid var(--line); margin-top:.8rem; padding-top:.6rem; min-width:0; }
+.gm-integrated-checks .challenge-block { overflow-wrap:anywhere; }

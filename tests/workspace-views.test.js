@@ -169,3 +169,24 @@ test("reference index excludes embedded copies, includes shortcuts and deduplica
   assert.deepEqual(graph.narrativeIdsByOwner.get("room"), ["narrative"]);
   assert.equal(graph.breadcrumb.get("shortcut"), "Room / Shortcut");
 });
+
+
+test("integrated check region records only the supplied canonical owner IDs", t => {
+  withDom(t);
+  const root = new NodeDouble("section"), calls = [];
+  const render = createChallengeRenderer({
+    published: { getPage: () => ({ challenges: [table, second] }) },
+    getCampaign: () => ({ sessions: [session], outcomes: [] }),
+    isBusy: () => false, getActor: () => ({ actor: "Party", pcId: null }),
+    mutate: command => calls.push(command), afterRecord: () => {}, renderHistory: () => {},
+  });
+  render(root, "room", { tableIds: [second.id], heading: "Record this challenge" });
+  assert.match(root.textContent, /Record this challenge/);
+  assert.match(root.textContent, /Not yet recorded/);
+  assert.equal(all(root, n => n.tag === "button" && n.textContent === table.title).length, 0);
+  button(root, "SuccessSpoken route").click();
+  assert.equal(calls[0].table, second);
+  assert.equal(calls[0].pageId, "room");
+  render(root, "room", { tableIds: [] });
+  assert.equal(all(root, n => n.tag === "button").length, 0);
+});

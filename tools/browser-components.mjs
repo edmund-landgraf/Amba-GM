@@ -298,7 +298,7 @@ try {
     click("Challenges (3)");
     click("Challenge 3");
     const challengeVisible = host.textContent.includes("Full challenge 3") && !host.textContent.includes("Full challenge 1");
-    click("Record published check");
+    click("Open location checks");
     const checkVisible = host.textContent.includes("Canonical checks");
     click("Random tables (1)");
     const rollButtons = [...host.querySelectorAll(".gm-local-roll button")];
@@ -419,7 +419,7 @@ try {
       ] }], pages: {
         module: { title: "Adventure", bodyHtml: "<p>Adventure overview</p>" }, act: { title: "Act", bodyHtml: "<p>Act guidance</p>" },
         scene: { title: "Scene", bodyHtml: "<p>Scene guidance</p>" }, room: { title: "Room", bodyHtml: "<h3>Arrival</h3><p>Room guidance</p><h3>Search</h3><p>Search guidance</p>", challenges: [{ id: "check", title: "Room check", check: { dc: 16, skills: ["Nature"] }, degrees: { success: "It opens.", failure: "It stays shut." } }] },
-        note: { title: "Room note", bodyHtml: "<p>Legacy narrative</p>" }, challenge: { title: "Challenge document", bodyHtml: "<p>Full challenge</p>", typeKey: "challenge" }, pc: { title: "Kota", bodyHtml: "" },
+        note: { title: "Room note", bodyHtml: "<p>Legacy narrative</p>" }, challenge: { title: "Challenge document", bodyHtml: "<p>Full challenge</p><details><summary>Authored instructions</summary><p>Preserve these instructions.</p></details>", typeKey: "challenge", challenges: [{ id: "artifact-copy", title: "Room check", check: { dc: 16, skills: ["Nature"] }, degrees: { success: "It opens.", failure: "It stays shut." } }] }, pc: { title: "Kota", bodyHtml: "" },
       } };
     let now = Date.parse("2026-11-30T00:00:00Z");
     const timestamp = () => new Date(++now).toISOString();
@@ -466,12 +466,16 @@ try {
   await sections.nth(1).locator("summary").click();
   await sections.nth(1).evaluate(node => { node.dataset.retained = "yes"; });
   const beforeCheck = await page.evaluate(() => window.fixtureWrites.length);
-  await button("Record published check").click();
+  await heading("Record this challenge").waitFor();
+  await page.getByText("Authored instructions", { exact: true }).click();
+  await page.evaluate(() => { window.fixtureChallengeDocument = document.querySelector(".gm-artifact-body .gm-content"); });
   await button("Kota").click();
   assert.equal(await button("Success").getAttribute("aria-describedby"), "gm-degree-description-success");
   await button("Success").getByText("It opens.", { exact: true }).click();
   await heading("Kota · Room check · Success").waitFor();
   assert.equal(await page.evaluate(() => window.fixtureCampaign().outcomes[0].pageId), "room");
+  assert.equal(await page.evaluate(() => window.fixtureCampaign().outcomes[0].tableId), "check");
+  assert.equal(await page.evaluate(() => window.fixtureChallengeDocument === document.querySelector(".gm-artifact-body .gm-content") && window.fixtureChallengeDocument.querySelector("details").open), true, "recording preserves the authored document and disclosure state");
   assert.equal(await sections.nth(1).getAttribute("data-retained"), "yes", "same narrative DOM retained on record");
   assert.equal(await sections.nth(1).evaluate(node => node.open), true);
   assert.equal(await page.evaluate(() => window.fixtureWrites.length), beforeCheck + 1, "view controls must not record campaign events");

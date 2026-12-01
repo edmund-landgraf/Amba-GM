@@ -20,19 +20,23 @@ export function renderOutcomeHistory(log, { snapshot, campaign, mutate }, pageId
     const choices = availableDegrees(table).filter(degree => degree !== entry.degree);
     if (choices.length) {
       const details = element("details");
+      details.setAttribute("data-gm-check-detail", entry.key);
       details.append(element("summary", "Correct result"));
       for (const degree of choices) {
         const control = button(degreeLabels[degree], () => {
           void mutate({ type: "correct", key: entry.key, pageId: entry.pageId, table, degree }, "Outcome corrected.");
         });
         control.setAttribute("aria-label", "Correct " + entry.table + " to " + degreeLabels[degree]);
+        control.setAttribute("data-gm-check-action", "correct:" + entry.key + ":" + degree);
         details.append(control, element("p", table.degrees[degree]));
       }
       row.append(details);
     }
-    row.append(button("Remove outcome", () => {
+    const remove = button("Remove outcome", () => {
       void mutate({ type: "remove", key: entry.key }, "Outcome removed.");
-    }));
+    });
+    remove.setAttribute("data-gm-check-action", "remove:" + entry.key);
+    row.append(remove);
     log.append(row);
   }
 }
