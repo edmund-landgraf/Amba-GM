@@ -3,6 +3,7 @@ import { artifactContext, groupArtifacts, effectiveType, classifyReference, safe
 import { renderPublishedContent } from "./published-content.js";
 import { createReferenceIndex } from "./reference-index.js";
 import { mountPreparedDialogue } from "./prepared-dialogue.js";
+import { matchCanonicalChecks } from "../../domain/challenge-context.js";
 
 export function createArtifactViewer(snapshot, index, readerUrl, { renderChecks } = {}) {
   const baseUrl = new URL(window.AMBA_GM_CONFIG?.apiBaseUrl || "/api/v1", location.href).origin;
@@ -12,7 +13,15 @@ export function createArtifactViewer(snapshot, index, readerUrl, { renderChecks 
   // The selected document and back stack are purely view state, scoped per
   // play location. Viewing a document never invokes a campaign mutation.
   const stateByLocation = new Map();
-  let host, locationId, state;
+  let host, locationId, state, checkSurface;
+  function mountChecks(parent, id, options) {
+    if (!renderChecks) return;
+    const region = element("section");
+    region.className = "gm-integrated-checks";
+    parent.append(region);
+    checkSurface = { region, id, options };
+    renderChecks(region, id, options);
+  }
   function openReference(id) {
     if (!host || !index.getPage(id) || id === state.documentId) return;
     state.back.push({ group: state.group, documentId: state.documentId, consulting: state.consulting });
@@ -107,7 +116,7 @@ export function createArtifactViewer(snapshot, index, readerUrl, { renderChecks 
       frame.append(pin);
     }
   }
-  function showDocument(parent, id, allowChecks = false) {
+  function showDocument(parent, id) {
     const page = index.getPage(id);
     if (!page) return;
     const entry = index.getArtifact(id);
@@ -128,17 +137,29 @@ export function createArtifactViewer(snapshot, index, readerUrl, { renderChecks 
       details.append(pre);
       parent.append(details);
     }
-    if (allowChecks && page.challenges?.length) renderChecks?.(parent, id);
-    if (type === "challenge" && !state.consulting && entry?.ownerId === locationId && index.getPage(locationId)?.challenges?.length) {
-      parent.append(button("Record published check", () => {
-        state.group = "checks"; state.documentId = null; state.consulting = false; state.back = []; paint();
-      }));
+    // Referenced shortcuts are consultation copies, not native owned challenges.
+    if (type === "challenge" && !state.consulting && entry?.ownerId === locationId && entry.typeKey === "challenge" && !entry.data?.broken && !page.metadata?.shortcutBroken) {
+      const canonical = index.getPage(locationId)?.challenges || [];
+      const { matches, unmatched } = matchCanonicalChecks(canonical, page.challenges);
+      if (matches.length) {
+        if (unmatched.length) parent.append(element("p", "Other document checks have no unambiguous published encounter identity and remain read-only."));
+        mountChecks(parent, locationId, { tableIds: matches.map(table => table.id), heading: "Record this challenge" });
+        parent.append(element("small", "Only this challenge’s matched outcomes appear in its log. The Checks tab contains all location checks."));
+      } else {
+        parent.append(element("p", canonical.length
+          ? "No unambiguous match to a published encounter check. This document is read-only; use location checks only when applicable."
+          : "No canonical published encounter checks are available. Consult the authored instructions; no outcome can be recorded here."));
+        if (canonical.length) parent.append(button("Open location checks", () => {
+          state.group = "checks"; state.documentId = null; state.consulting = false; state.back = []; paint();
+        }));
+      }
     }
     if (type === "checklist") parent.append(element("small", "Published checklist — persistent completion tracking is not available yet."));
-    if (!allowChecks) showReferences(parent, id);
+    showReferences(parent, id);
   }
   function paint() {
     if (!host) return;
+    checkSurface = undefined;
     host.replaceChildren();
     const groups = groupArtifacts(artifactContext(index, locationId));
     const checks = index.getPage(locationId)?.challenges || [];
@@ -190,7 +211,7 @@ export function createArtifactViewer(snapshot, index, readerUrl, { renderChecks 
       return;
     }
     if (state.group === "checks") {
-      renderChecks?.(body, locationId);
+      mountChecks(body, locationId);
       return;
     }
     const group = groups.find(g => g.key === state.group);
@@ -220,6 +241,14 @@ export function createArtifactViewer(snapshot, index, readerUrl, { renderChecks 
   }
   return {
     mount(parent, pageId) {
+      if (host === parent && locationId === pageId && host.firstChild) {
+        // Same-location ledger refresh: keep the consulted document, navigation,
+        // scroll, dialogue and media DOM intact. Refresh only mutable outcomes.
+        if (checkSurface && host.contains(checkSurface.region)) {
+          renderChecks?.(checkSurface.region, checkSurface.id, checkSurface.options);
+        }
+        return;
+      }
       host = parent;
       locationId = pageId;
       if (!stateByLocation.has(pageId)) stateByLocation.set(pageId, { group: null, documentId: null, consulting: false, back: [] });

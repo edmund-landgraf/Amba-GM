@@ -2,9 +2,10 @@ import { element, button } from "../../components/dom.js";
 import { availableDegrees, degreeLabels, outcomeNarrative } from "../../domain/outcomes.js";
 import { storyPageIndex } from "../../domain/chronicles.js";
 
-export function renderOutcomeHistory(log, { snapshot, campaign, mutate }, pageId = null, sessionId = null) {
+export function renderOutcomeHistory(log, { snapshot, campaign, mutate }, pageId = null, sessionId = null, tableIds = null) {
   log.replaceChildren(element("h3", pageId ? "Recorded outcomes" : "Outcome history"));
-  const entries = campaign.outcomes.filter(item => (pageId === null || item.pageId === pageId) && (sessionId === null || item.sessionId === sessionId)).sort((a, b) => Date.parse(a.recordedAt) - Date.parse(b.recordedAt));
+  const allowed = tableIds == null ? null : new Set(tableIds);
+  const entries = campaign.outcomes.filter(item => (pageId === null || item.pageId === pageId) && (sessionId === null || item.sessionId === sessionId) && (!allowed || allowed.has(item.tableId))).sort((a, b) => Date.parse(a.recordedAt) - Date.parse(b.recordedAt));
   const sourceIndex = storyPageIndex(snapshot, campaign.revision);
   if (!entries.length) log.append(element("p", "No accepted outcomes yet."));
   for (const entry of entries) {
@@ -20,19 +21,25 @@ export function renderOutcomeHistory(log, { snapshot, campaign, mutate }, pageId
     const choices = availableDegrees(table).filter(degree => degree !== entry.degree);
     if (choices.length) {
       const details = element("details");
-      details.append(element("summary", "Correct result"));
+      details.setAttribute("data-gm-check-detail", entry.key);
+      const summary = element("summary", "Correct result");
+      summary.setAttribute("data-gm-check-action", "correction:" + entry.key);
+      details.append(summary);
       for (const degree of choices) {
         const control = button(degreeLabels[degree], () => {
           void mutate({ type: "correct", key: entry.key, pageId: entry.pageId, table, degree }, "Outcome corrected.");
         });
         control.setAttribute("aria-label", "Correct " + entry.table + " to " + degreeLabels[degree]);
+        control.setAttribute("data-gm-check-action", "correct:" + entry.key + ":" + degree);
         details.append(control, element("p", table.degrees[degree]));
       }
       row.append(details);
     }
-    row.append(button("Remove outcome", () => {
+    const remove = button("Remove outcome", () => {
       void mutate({ type: "remove", key: entry.key }, "Outcome removed.");
-    }));
+    });
+    remove.setAttribute("data-gm-check-action", "remove:" + entry.key);
+    row.append(remove);
     log.append(row);
   }
 }

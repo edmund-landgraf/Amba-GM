@@ -121,8 +121,8 @@ export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exi
     return true;
   }
 
-  function renderHistory(log, pageId = null, sessionId = null) {
-    renderOutcomeHistory(log, { snapshot, campaign, mutate }, pageId, sessionId);
+  function renderHistory(log, pageId = null, sessionId = null, tableIds = null) {
+    renderOutcomeHistory(log, { snapshot, campaign, mutate }, pageId, sessionId, tableIds);
   }
 
   function openPageFromCampaign(pageId) {
