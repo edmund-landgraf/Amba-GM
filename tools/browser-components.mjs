@@ -70,6 +70,69 @@ try {
   assert.equal(narration.feedback, "AMBA speech audio is unavailable.");
   console.log("PASS: sanitized content, private markers, exact voice and passage, checkbox fallback and TTS error");
 
+  // EWR-02: synthetic Freshwater Hollow-shaped narrative, not a live publication.
+  const sections = await page.evaluate(async module => {
+    const { createNarrativeSections } = await import(module);
+    const host = document.querySelector("#narrative");
+    const controller = createNarrativeSections();
+    const titles = ["Arrival at the spring", "The warning against fire", "Speaking with the Shades", "Passage granted", "Provocation and escalation", "Searching the hollow", "The Springstone Cache"];
+    const bodyHtml = '<article><h2>Freshwater Hollow</h2><p>Opening context</p>' + titles.map((title, i) =>
+      '<h3>' + title + '</h3><p>Guidance ' + i + '</p>' +
+      (i === 0 ? '<div class="read-aloud"><p>First passage.</p><span class="gm-only">Secret.</span></div>' :
+        i === 2 ? '<table><tr><td>Dialogue</td><td>Response</td></tr></table><a href="/reference">Consult NPC</a>' :
+        i === 5 ? '<h4>Nested heading</h4><p>Nested text</p>' : '')).join("") + '</article>';
+    const clicks = [];
+    const options = { baseUrl: "https://amba.example", resolveReference: () => ({ kind: "internal", id: "npc" }), openReference: id => clicks.push(id) };
+    function render(id, html = bodyHtml) {
+      host.replaceChildren();
+      const content = window.renderPublishedContent(host, { title: "Hollow", bodyHtml: html }, options);
+      const original = content.innerHTML;
+      controller.mount(content, id);
+      return { content, original };
+    }
+    const { content, original } = render("hollow");
+    const disclosures = () => [...content.querySelectorAll(".gm-narrative-section")];
+    const control = text => [...host.querySelectorAll("button")].find(node => node.textContent === text);
+    const initial = disclosures().map(d => d.open);
+    const labels = disclosures().map(d => d.firstElementChild.textContent);
+    const link = content.querySelector(".gm-reference-link");
+    const select = host.querySelector("select");
+    select.value = "2"; select.dispatchEvent(new Event("change"));
+    const jumped = disclosures()[2].open && document.activeElement === disclosures()[2].firstElementChild;
+    link.click();
+    control("Expand all").click();
+    const allOpen = disclosures().every(d => d.open);
+    control("Collapse all").click();
+    const allClosed = disclosures().every(d => !d.open);
+    disclosures()[4].open = true;
+    control("Full narrative").click();
+    const full = content.innerHTML === original && !content.querySelector(".gm-narrative-section") && content.querySelector(".gm-reference-link") === link;
+    control("Show sections").click();
+    const restored = disclosures().map(d => d.open);
+    controller.capture();
+    const short = render("short", "<h3>Only heading</h3><p>Short encounter</p>");
+    const shortFallback = short.content.innerHTML === short.original && !host.querySelector(".gm-narrative-tools");
+    const resumed = render("hollow").content;
+    const resumedState = [...resumed.querySelectorAll(".gm-narrative-section")].map(d => d.open);
+    const ambiguous = render("ambiguous", '<div><h3>A</h3><p>a</p><h3>B</h3><p>b</p><h3>C</h3><p>c</p></div><div><h3>D</h3><h3>E</h3><h3>F</h3></div>');
+    const ambiguousFallback = ambiguous.content.innerHTML === ambiguous.original;
+    const privateOnly = render("private", '<div class="gm-only"><h3>A</h3><h3>B</h3><h3>C</h3></div>');
+    const privateFallback = privateOnly.content.innerHTML === privateOnly.original;
+    const interactive = render("interactive", '<h3><a href="/reference">A</a></h3><h3>B</h3><h3>C</h3>');
+    const interactiveFallback = interactive.content.innerHTML === interactive.original;
+    const mixed = render("mixed", "<h3>A</h3><h3>B</h3><h3>C</h3><h2>New major section</h2>");
+    const mixedFallback = mixed.content.innerHTML === mixed.original;
+    return { labels, initial, jumped, clicks, allOpen, allClosed, full, restored, resumedState, shortFallback, ambiguousFallback, privateFallback, interactiveFallback, mixedFallback };
+  }, moduleUrl("pages/play/narrative-sections.js"));
+  assert.equal(sections.labels.length, 7);
+  assert.equal(sections.labels[6], "The Springstone Cache");
+  assert.deepEqual(sections.initial, [true, false, false, false, false, false, false]);
+  assert.deepEqual(sections.restored, [false, false, false, false, true, false, false]);
+  assert.deepEqual(sections.resumedState, sections.restored);
+  assert.deepEqual(sections.clicks, ["npc"]);
+  for (const key of ["jumped", "allOpen", "allClosed", "full", "shortFallback", "ambiguousFallback", "privateFallback", "interactiveFallback", "mixedFallback"]) assert.equal(sections[key], true, key);
+  console.log("PASS: narrative sections, jump, full fidelity, per-location state and conservative fallback");
+
   const view = await page.evaluate(() => {
     const host = document.querySelector("#viewer");
     const narrative = document.querySelector("#narrative");
@@ -157,7 +220,7 @@ try {
         ] }] }, { id: "pc", pageId: "pc", kind: "pc", title: "Kota" },
       ] }], pages: {
         module: { title: "Adventure", bodyHtml: "<p>Adventure overview</p>" }, act: { title: "Act", bodyHtml: "<p>Act guidance</p>" },
-        scene: { title: "Scene", bodyHtml: "<p>Scene guidance</p>" }, room: { title: "Room", bodyHtml: "<p>Room guidance</p>", challenges: [{ id: "check", title: "Room check", check: { dc: 16, skills: ["Nature"] }, degrees: { success: "It opens.", failure: "It stays shut." } }] },
+        scene: { title: "Scene", bodyHtml: "<p>Scene guidance</p>" }, room: { title: "Room", bodyHtml: "<h3>Arrival</h3><p>Room guidance</p><h3>Challenge</h3><p>Test guidance</p><h3>Departure</h3><p>Exit guidance</p>", challenges: [{ id: "check", title: "Room check", check: { dc: 16, skills: ["Nature"] }, degrees: { success: "It opens.", failure: "It stays shut." } }] },
         note: { title: "Room note", bodyHtml: "<p>Legacy narrative</p>" }, challenge: { title: "Challenge document", bodyHtml: "<p>Full challenge</p>", typeKey: "challenge" }, pc: { title: "Kota", bodyHtml: "" },
       } };
     let now = Date.parse("2026-11-30T00:00:00Z");
@@ -199,15 +262,22 @@ try {
   assert.equal(await divider.getAttribute("aria-valuenow"), "420");
   await page.keyboard.press("Home"); assert.equal(await divider.getAttribute("aria-valuenow"), "180");
   await button("Record published check").click();
+  await page.locator(".gm-narrative-section > summary").nth(1).click();
+  await page.evaluate(() => { window.fixtureNarrative = document.querySelector(".gm-narrative-pane"); });
+  const positionBefore = await page.evaluate(() => window.fixtureWrites.length);
   await button("Kota").click();
   assert.equal(await button("Success").getAttribute("aria-describedby"), "gm-degree-description-success");
   await button("Success").getByText("It opens.", { exact: true }).click();
   await heading("Kota · Room check · Success").waitFor();
   assert.equal(await page.evaluate(() => window.fixtureCampaign().outcomes[0].pageId), "room");
+  assert.equal(await page.evaluate(() => document.querySelector(".gm-narrative-pane") === window.fixtureNarrative), true, "same-page result must retain narrative DOM");
+  assert.equal(await page.locator(".gm-narrative-section").nth(1).evaluate(node => node.open), true);
+  assert.equal(await page.evaluate(() => window.fixtureWrites.length), positionBefore + 1, "section toggles must never create campaign writes");
   await page.getByRole("tab", { name: "History", exact: true }).click();
   await heading("Kota · Room check · Success").waitFor();
   await page.getByRole("tab", { name: "Run", exact: true }).click();
   assert.equal(await nav.locator('[aria-current="page"]').count(), 1, "Run must restore its selected tree node");
+  assert.equal(await page.locator(".gm-narrative-section").nth(1).evaluate(node => node.open), true, "section state survives tab navigation");
   await page.getByRole("searchbox", { name: "Search published scenes" }).fill("");
   await button("Adventure (0)").click();
   await heading("Adventure").waitFor();
