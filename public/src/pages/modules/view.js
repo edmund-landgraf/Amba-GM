@@ -3,7 +3,7 @@ export const markup = `
       <div class="panel-copy">
         <p class="eyebrow">AMBA ACCOUNT</p>
         <h2>Connect to your AMBA modules</h2>
-        <p>AMBA GM uses your existing AMBA sign-in. It does not ask for or store your password.</p>
+        <p>AMBA GM uses your existing AMBA sign-in. It does not ask for or store your password. Sign-in stays in the AMBA app. Come back to this screen when you are signed in.</p>
       </div>
       <div class="panel-actions panel-actions--cluster">
         <button id="connect-button" class="button primary">Connect to AMBA</button>

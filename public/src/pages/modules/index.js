@@ -1,8 +1,9 @@
 import { $ } from "../../components/dom.js";
 import { setMessage } from "../../components/status.js";
 import { state } from "../../application/session.js";
-import { apiGet, apiBaseUrl, appUrl } from "../../services/amba.js";
+import { apiGet, apiBaseUrl } from "../../services/amba.js";
 import { listSessionsFromModule, openOverview, startSessionFromModule } from "../overview/index.js";
+import { setAccountPicture } from "../../components/account-menu.js";
 
 const connectButton = $("connect-button");
 const modulePanel = $("module-panel");
@@ -16,6 +17,7 @@ function setConnected(connected, user) {
   const label = connected && accountLabel(user);
   $("connection-state").textContent = label ? `Connected (${label})` : connected ? "Connected to AMBA" : "Not connected";
   $("connection-state").classList.toggle("connected", connected);
+  setAccountPicture(connected ? user : null);
   $("connect-panel").classList.toggle("hidden", connected);
   modulePanel.classList.toggle("hidden", !connected);
 }
@@ -203,7 +205,7 @@ async function loadModules(options = {}) {
     setConnected(false);
     const msg = error instanceof Error ? error.message : "Could not connect to AMBA.";
     const needsSignIn = /sign-in/i.test(msg);
-    const stackHint = `GM uses ${apiBaseUrl}; sign in at ${appUrl} in this same browser window (not another host).`;
+    const stackHint = `GM uses ${apiBaseUrl}. Sign in opens AMBA and leaves that app open. This screen checks for the session.`;
     if (silent && needsSignIn) {
       setMessage(`Sign in to AMBA in this browser, then connect. ${stackHint}`);
     } else if (needsSignIn) {
@@ -217,4 +219,23 @@ async function loadModules(options = {}) {
 }
 connectButton.addEventListener("click", () => void loadModules());
 $("refresh-button").addEventListener("click", () => void loadModules());
+
+let sessionWatch = 0;
+function watchForSession() {
+  if (sessionWatch) return;
+  const tick = () => {
+    const waiting = !$("connect-panel").classList.contains("hidden");
+    if (!waiting) {
+      window.clearInterval(sessionWatch);
+      sessionWatch = 0;
+      return;
+    }
+    if (document.hidden || connectButton.disabled) return;
+    void loadModules({ silent: true });
+  };
+  document.addEventListener("visibilitychange", tick);
+  sessionWatch = window.setInterval(tick, 4000);
+}
+
+watchForSession();
 void loadModules({ silent: true });

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { artifactContext, classifyReference, effectiveType, groupArtifacts, randomTableRows, safeMediaUrl } from "../public/src/domain/artifact-context.js";
+import { artifactContext, classifyReference, effectiveType, groupArtifacts, randomTableRows, referenceTone, referenceToneIndex, safeMediaUrl } from "../public/src/domain/artifact-context.js";
 
 const moduleId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const id = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
@@ -17,6 +17,17 @@ test("only authorized published nodes resolve locally", () => {
   assert.deepEqual(classifyReference("/m/" + missing + "/c/" + id, id, snapshot, reader, base), { kind: "unavailable" });
   assert.deepEqual(classifyReference("javascript:alert(1)", id, snapshot, reader, base), { kind: "unavailable" });
   assert.deepEqual(classifyReference("https://2e.aonprd.com/Monsters.aspx?ID=1", null, snapshot, reader, base), { kind: "external", href: "https://2e.aonprd.com/Monsters.aspx?ID=1" });
+});
+test("reference tone follows the authored path, then the published tree", () => {
+  assert.equal(referenceTone("/m/" + moduleId + "/npc/" + id), "npc");
+  assert.equal(referenceTone("/m/" + moduleId + "/c/" + id + "?view=preview"), "place");
+  assert.equal(referenceTone("/m/" + moduleId + "/pc/" + id), "pc");
+  assert.equal(referenceTone("/m/" + moduleId + "/sq/" + id), "sidequest");
+  assert.equal(referenceTone("/m/" + moduleId + "/a/" + id), "artifact");
+  assert.equal(referenceTone("https://2e.aonprd.com/Monsters.aspx?ID=1"), "");
+  const tones = referenceToneIndex([{ kind: "npc", pageId: id, children: [{ kind: "container", id: missing }] }]);
+  assert.equal(tones.get(id), "npc");
+  assert.equal(tones.get(missing), "place");
 });
 test("grouping preserves order and resolved shortcuts; unknown types stay accessible", () => {
   const entries = [

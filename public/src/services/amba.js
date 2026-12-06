@@ -1,9 +1,15 @@
 const config = window.AMBA_GM_CONFIG || {};
 export const apiBaseUrl = String(config.apiBaseUrl || "/api/v1").replace(/\/$/, "");
 export const appUrl = String(config.appUrl || apiBaseUrl.replace(/\/api\/v1$/, "")).replace(/\/$/, "");
+
+/** Google sign-in on the AMBA API. After login the browser stays on the AMBA app. */
+export function googleSignInUrl() {
+  const apiOrigin = apiBaseUrl.replace(/\/api\/v1$/, "");
+  return `${apiOrigin}/api/auth/google`;
+}
 function errorMessage(status) {
   if (status === 401) {
-    return "AMBA sign-in is required. Use Sign in to AMBA in this same browser, then return here and connect again.";
+    return "AMBA sign-in is required. Sign in to AMBA in this browser. That tab stays in AMBA; this screen connects when the session is ready.";
   }
   if (status === 403) return "AMBA denied access to this module list.";
   return `AMBA returned an error (${status}). Check the connection settings and try again.`;
