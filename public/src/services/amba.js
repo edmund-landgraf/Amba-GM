@@ -15,6 +15,11 @@ function errorMessage(status) {
   return `AMBA returned an error (${status}). Check the connection settings and try again.`;
 }
 
+/** Read-only Wanderer's Guide campaign members. Does not change the GM party. */
+export function lookupWgRoster(campaignId) {
+  return apiGet("/wanderers-guide/campaign/" + encodeURIComponent(campaignId) + "/characters");
+}
+
 export async function apiGet(path) {
   const response = await fetch(`${apiBaseUrl}${path}`, {
     method: "GET",

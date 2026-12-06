@@ -1,7 +1,7 @@
 import { $ } from "../../components/dom.js";
 import { setMessage } from "../../components/status.js";
 import { state } from "../../application/session.js";
-import { apiGet, apiBaseUrl, resolveSyndicateReaderUrl } from "../../services/amba.js";
+import { apiGet, apiBaseUrl, lookupWgRoster, resolveSyndicateReaderUrl } from "../../services/amba.js";
 import { openCampaigns } from "../campaigns/index.js";
 import { openWorkspace } from "../play/index.js";
 import { openPartySetup } from "../campaigns/party-setup.js";
@@ -164,6 +164,7 @@ export async function openOverview() {
             moduleTitle: module.title,
             onBack: () => { setup.remove(); browse.disabled = false; open.disabled = false; },
             onContinue: partyPcIds => { setup.remove(); void begin(partyPcIds); },
+            lookupWgRoster,
           });
           overviewPanel.before(setup);
         } else {
@@ -338,6 +339,7 @@ export async function startSessionFromModule(module) {
         snapshot: ctx.snapshot,
         moduleTitle: module.title,
         onBack: () => { setup.remove(); showChooser(); setMessage(""); },
+        lookupWgRoster,
         onContinue: async partyPcIds => {
           const saved = await ctx.store.change({
             id: campaign.id, revision: campaign.revision, expectedVersion: campaign.version,

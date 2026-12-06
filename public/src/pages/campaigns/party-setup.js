@@ -1,8 +1,9 @@
 import { element, button } from "../../components/dom.js";
 import { collectPlayerCharacters } from "../../domain/story-tree.js";
+import { readWgRosterPreview } from "../../domain/wg-roster.js";
 
-/** Screen 2: AMBA pregens are the only live source; WGUI and Foundry stay visible and disabled. */
-export function openPartySetup({ snapshot, moduleTitle, onContinue, onBack }) {
+/** Screen 2: AMBA pregens can be saved. Wanderer's Guide is a read-only preview until the roster contract exists. */
+export function openPartySetup({ snapshot, moduleTitle, onContinue, onBack, lookupWgRoster }) {
   const roster = collectPlayerCharacters(snapshot.tree);
   const selected = new Set(roster.map(([id]) => id));
   const root = element("section");
@@ -15,12 +16,12 @@ export function openPartySetup({ snapshot, moduleTitle, onContinue, onBack }) {
   sources.className = "party-sources";
   sources.append(Object.assign(element("p", "Character source"), { className: "label" }));
   for (const source of [
-    { key: "wgui", mark: "W", title: "Wanderer's Guide", detail: "Not in this MVP — dice-log attribution comes later." },
+    { key: "wgui", mark: "W", title: "Wanderer's Guide", detail: lookupWgRoster ? "Look up a campaign ID. This does not change the saved party." : "Campaign ID lookup is not available from this screen.", active: false },
     { key: "foundry", mark: "F", title: "Foundry", detail: "Not in this MVP — actor mapping comes later." },
     { key: "amba", mark: "A", title: "AMBA pregens", detail: "Use characters published with this adventure.", active: true },
   ]) {
     const card = element("div");
-    card.className = "party-source" + (source.active ? " active" : " disabled");
+    card.className = "party-source" + (source.active ? " active" : source.key === "wgui" && lookupWgRoster ? "" : " disabled");
     const mark = element("span", source.mark);
     mark.className = "sourceicon";
     const copy = element("div");
@@ -29,6 +30,62 @@ export function openPartySetup({ snapshot, moduleTitle, onContinue, onBack }) {
     sources.append(card);
   }
   sources.append(Object.assign(element("p", "The published adventure is not copied or edited. Only this campaign's roster is selected."), { className: "notice" }));
+  if (lookupWgRoster) {
+    const lookup = element("div");
+    lookup.className = "wg-roster-lookup";
+    const field = element("input");
+    field.type = "text";
+    field.inputMode = "numeric";
+    field.placeholder = "Wanderer's Guide campaign ID";
+    field.setAttribute("aria-label", "Wanderer's Guide campaign ID");
+    const status = element("p");
+    status.className = "muted";
+    status.textContent = "Looks up a campaign on the linked Wanderer's Guide account. Other players appear only when that account can read them. Nothing is saved.";
+    const results = element("div");
+    results.className = "party-roster";
+    let lookupGeneration = 0;
+    const find = button("Look up campaign", async () => {
+      const campaignId = field.value.trim();
+      const generation = ++lookupGeneration;
+      results.replaceChildren();
+      if (!/^[1-9]\d*$/.test(campaignId)) {
+        status.textContent = "Enter a campaign ID.";
+        return;
+      }
+      find.disabled = true;
+      status.textContent = "Looking up campaign " + campaignId + "…";
+      try {
+        const preview = readWgRosterPreview(await lookupWgRoster(campaignId));
+        if (generation !== lookupGeneration) return;
+        if (!preview) {
+          status.textContent = "Wanderer's Guide did not return a roster.";
+          return;
+        }
+        if (!preview.length) {
+          status.textContent = "That campaign has no characters you can see.";
+          return;
+        }
+        status.textContent = preview.length + " character" + (preview.length === 1 ? "" : "s") + ". Nothing was saved.";
+        for (const pc of preview) {
+          const bits = [pc.ancestry, pc.className, pc.level == null ? "" : "level " + pc.level].filter(Boolean).join(" · ");
+          results.append(element("p", pc.name + (bits ? " — " + bits : "")));
+        }
+      } catch (error) {
+        if (generation !== lookupGeneration) return;
+        status.textContent = error instanceof Error ? error.message : "Could not look up that campaign.";
+      } finally {
+        if (generation === lookupGeneration) find.disabled = false;
+      }
+    });
+    field.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        find.click();
+      }
+    });
+    lookup.append(field, find, status, results);
+    sources.append(lookup);
+  }
   const picker = element("div");
   picker.append(element("h3", "Select the party"));
   picker.append(Object.assign(element("p", "These are pregens from the published adventure. You can change the roster later."), { className: "muted" }));
