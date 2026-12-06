@@ -125,7 +125,7 @@ test("campaign summary keeps root position and historical outcomes, with explici
 
 test("lazy tree branches read the live current location, render once and delegate selection", t => {
   withDom(t);
-  const nodes = [{ id: "a", title: "Act", children: [{ id: "b", title: "Scene", children: [{ id: "c", title: "Closed", children: [{ id: "d", title: "Nested", children: [{ id: "room", pageId: "room", title: "Hollow", areaCode: "E2" }] }] }] }] }];
+  const nodes = [{ id: "a", title: "Act", children: [{ id: "b", title: "Scene", children: [{ id: "c", title: "Closed", children: [{ id: "d", title: "Nested", children: [{ id: "room", pageId: "room", title: "Hollow", areaCode: "E2", typeKey: "subscene" }] }] }] }] }];
   let current = null;
   const clicks = [];
   const tree = renderStoryTree(nodes, { published: { artifactsFor: () => [1, 2] }, pages: { room: {} }, forceOpen: false, getCurrentId: () => current, resumePage: null, onChoose: (node, choice) => clicks.push([node.pageId, choice.dataset.pageId]) });
@@ -134,7 +134,9 @@ test("lazy tree branches read the live current location, render once and delegat
   assert.equal(branch.open, false);
   current = "room";
   branch.open = true; branch.events.get("toggle")(); branch.events.get("toggle")();
-  button(tree, "E2 Hollow (2)").click();
+  const room = button(tree, "E2 Hollow (2)");
+  assert.equal(room.dataset.node, "subscene");
+  room.click();
   assert.deepEqual(clicks, [["room", "room"]]);
 });
 

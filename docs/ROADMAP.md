@@ -79,3 +79,11 @@ Reviewed 2026-12-01 from CampaignARKS screens (home, Play Materials kanban). Thi
 - Secrets stay GM-only. A board that lists them beside ready encounters is easy to overshare; any player projection remains a separate decision (M5).
 
 No roadmap box changes from this review. EWR-07 and EWR-08 still require contract approval after Phase B.
+
+## Coloring in the live runtime
+
+Reviewed 2026-12-01. The authoring tool can stay quiet; the GM is scanning a page while the table waits. Color is part of the first read, not a later theme.
+
+Published references already carry a kind. Use it: NPCs, PCs, places, side quests, and artifacts each keep a stable hue in narrative and reference lists. Read-aloud stays green. GM-only and secret text stays purple. Clues, treasure, and warnings keep their own bars.
+
+Navigation and artifact controls are pills. Act, scene, subscene, and encounter use different fills. Map, creature, hazard, table, checklist, reward, and handout pills do too. The open pill stays the solid green selected state. The palette is small and fixed to published type keys. Color marks what is already in the snapshot. It does not add notes, inferred tags, or a second authoring pass.
