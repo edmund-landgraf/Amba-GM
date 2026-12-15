@@ -1,5 +1,6 @@
 // Read-only Linux evidence collector. This cannot approve the cutover.
 import { readFileSync, readlinkSync, readdirSync, lstatSync, statSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { resolve, isAbsolute, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -7,6 +8,22 @@ const origin = 'https://amba-gm.unwhelm.online';
 const api = 'https://amba.unwhelm.online/api/v1';
 const sqliteNames = ['campaigns.sqlite', 'campaigns.sqlite-wal', 'campaigns.sqlite-shm', 'campaigns.sqlite-journal'];
 const fields = new Set(['AMBA_GM_RUNTIME_BACKEND', 'AMBA_GM_RUNTIME_ORIGIN', 'AMBA_GM_API_BASE', 'AMBA_GM_DATA_DIR', 'AMBA_GM_RUNTIME_SECRET', 'HOME', 'PORT']);
+
+// Checkout state is evidence only. It cannot prove which code a running
+// process loaded before a checkout changed. Never fetch or modify Git state.
+export function inspectRevision(checkout, run = execFileSync) {
+  if (!isAbsolute(checkout)) throw new Error('absolute checkout required');
+  const git = args => run('git', ['-c', 'core.fsmonitor=false', '-C', checkout, ...args], {
+    encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'pipe'],
+    env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' },
+  }).trim();
+  try {
+    const sha = git(['rev-parse', '--verify', 'HEAD']);
+    if (!/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/.test(sha)) throw new Error('invalid revision');
+    const trackedDirty = Boolean(git(['status', '--porcelain=v1', '--untracked-files=no']));
+    return { sha, trackedDirty };
+  } catch { return { sha: null, trackedDirty: null }; }
+}
 
 export function parseSettings(text, separator = /\r?\n/) {
   const values = new Map();
@@ -69,6 +86,8 @@ export function inspectProcess(pid, checkout, procRoot = '/proc') {
   const backend = candidate('AMBA_GM_RUNTIME_BACKEND');
   return {
     pid: Number(pid), cwd, checkout,
+    checkoutRevision: inspectRevision(checkout),
+    cwdRevision: cwd === resolve(checkout) ? null : inspectRevision(cwd),
     configurationSource: 'launch environment plus current .env; not effective runtime proof',
     backendCandidate: ['postgres', 'sqlite'].includes(backend) ? backend : 'unknown',
     expectedOrigin: candidate('AMBA_GM_RUNTIME_ORIGIN') === origin,
