@@ -25,7 +25,15 @@ Reference UX: [`play-now-mockups.html`](./play-now-mockups.html) screens **01–
 5. Start session → record at least one PF2e challenge degree → correct or remove → end session; reload and confirm history.
 6. Campaign data survives GM server restart (Postgres in prod; SQLite acceptable for local dev only).
 
-**Out of scope for MVP:** WGUI/Foundry roll feed, freeform notes, storylines/clues package, player mode, combat, offline play.
+**Out of scope for MVP:** WGUI/Foundry roll feed, Foundry-first navigation, freeform notes, player mode, automated combat and offline play.
+
+### AMBA-first MVP boundary
+
+The GM stays in AMBA GM. Attach to a fully syndicated adventure and navigate Act → Scene → Subscene → Encounter. Selecting a container loads its published narrative and contextual assets. Maps and pins are optional references. Published module content remains read-only.
+
+The campaign owns its writable play records, including sessions, position, selected party and GM-confirmed outcomes. The authoritative production tables live in AMBA PostgreSQL. The MVP also needs authored, non-PF2e choices and their delivery text where an adventure defines them. Their additive contract and end-to-end persistence remain open. Character and combat work in this version is limited to contextual published references and campaign records. Foundry-first navigation and automated combat are deferred.
+
+Acceptance includes opening a published encounter with its creatures, hazards and NPC references, recording an authored choice, resuming in a fresh browser, correcting the record and confirming account isolation without modifying the module.
 
 ---
 
