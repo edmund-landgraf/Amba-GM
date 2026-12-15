@@ -44,6 +44,12 @@ export function openPartySetup({ snapshot, moduleTitle, onContinue, onBack, look
     const results = element("div");
     results.className = "party-roster";
     let lookupGeneration = 0;
+    field.addEventListener("input", () => {
+      lookupGeneration++;
+      results.replaceChildren();
+      find.disabled = false;
+      status.textContent = "Look up the entered campaign ID to see its roster. Nothing is saved.";
+    });
     const find = button("Look up campaign", async () => {
       const campaignId = field.value.trim();
       const generation = ++lookupGeneration;
