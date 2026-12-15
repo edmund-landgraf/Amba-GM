@@ -9,7 +9,7 @@ const catalog = [{ revision: 'r1', sourceId: 'hollow', id: 'terms', title: 'Term
 ] }, { revision: 'r1', sourceId: 'hollow', id: 'search', title: 'Search', kind: 'checklistItem', scope: 'session', options: [
   { id: 'done', label: 'Completed', disposition: 'choice' },
 ] }];
-const sessions = [{ id: 's1', revision: 'r1', active: true }, { id: 's2', revision: 'r1', active: true }];
+const sessions = [{ id: 's1', revision: 'r1', active: true }, { id: 's2', revision: 'r1', active: false }];
 const initial = () => ({ version: 0, events: [], receipts: new Map() });
 const cmd = (overrides = {}) => ({ mutationId: 'm1', expectedVersion: 0, sessionId: 's1', revision: 'r1',
   sourceId: 'hollow', definitionId: 'terms', type: 'record', optionId: 'yes', ...overrides });
@@ -17,10 +17,19 @@ const apply = (state, command, ss = sessions) => applyExample(state, catalog, ss
 
 test('campaign choices carry across sessions; session choices stay separate', () => {
   let state = apply(initial(), cmd());
-  assert.throws(() => apply(state, cmd({ mutationId: 'm2', expectedVersion: 1, sessionId: 's2' })), /correction/);
+  const nextSession = [{ ...sessions[0], active: false }, { ...sessions[1], active: true }];
+  assert.throws(() => apply(state, cmd({ mutationId: 'm2', expectedVersion: 1, sessionId: 's2' }), nextSession), /correction/);
   state = apply(state, cmd({ mutationId: 'm3', expectedVersion: 1, definitionId: 'search', optionId: 'done' }));
-  state = apply(state, cmd({ mutationId: 'm4', expectedVersion: 2, sessionId: 's2', definitionId: 'search', optionId: 'done' }));
+  state = apply(state, cmd({ mutationId: 'm4', expectedVersion: 2, sessionId: 's2', definitionId: 'search', optionId: 'done' }), nextSession);
   assert.equal(projectExample(state.events).size, 3);
+});
+
+test('a revised publication does not inherit campaign choices automatically', () => {
+  const first = apply(initial(), cmd());
+  const revised = [...catalog, { ...catalog[0], revision: 'r2' }];
+  const nextSession = [{ ...sessions[0], active: false }, { id: 's2', revision: 'r2', active: true }];
+  const next = applyExample(first, revised, nextSession, cmd({ mutationId: 'm2', expectedVersion: 1, sessionId: 's2', revision: 'r2', optionId: 'no' }));
+  assert.equal(projectExample(next.events).size, 2);
 });
 
 test('replay, correction after close and removal retain evidence', () => {
