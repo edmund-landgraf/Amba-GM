@@ -5,6 +5,7 @@ import { createReferenceIndex } from "./reference-index.js";
 import { mountPreparedDialogue } from "./prepared-dialogue.js";
 import { matchCanonicalChecks } from "../../domain/challenge-context.js";
 import { adventureProvider } from "../../services/adventure-provider.js";
+import { publishedArtifactChoices } from "../../domain/authored-choices.js";
 
 export function createArtifactViewer(snapshot, index, readerUrl, { renderChecks } = {}) {
   const baseUrl = new URL(adventureProvider.assetBaseUrl, location.href).origin;
@@ -133,6 +134,18 @@ export function createArtifactViewer(snapshot, index, readerUrl, { renderChecks 
     mountPreparedDialogue(content);
     if (!content && !page.artUrl) parent.append(element("p", "No published document body."));
     const type = entry && effectiveType(entry);
+    const choices = publishedArtifactChoices(entry);
+    if (choices) {
+      const section = element("section");
+      section.append(element("h4", "Authored choices"));
+      section.append(element("small", "Published reference. Recording requires runtime support."));
+      const list = element("dl");
+      for (const choice of choices.choices) {
+        list.append(element("dt", choice.label), element("dd", choice.text));
+      }
+      section.append(list);
+      parent.append(section);
+    }
     if (type === "random_table") decorateRandomTables(content, payload);
     if (type === "map") decorateMap(content, entry, payload);
     if (entry?.data && payload && (!type || type === "pdf" || type === "shortcut" || groupArtifacts([entry])[0]?.key === "other")) {

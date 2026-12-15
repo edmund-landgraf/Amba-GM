@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { projectAuthoredChoices, projectCheckChoices } from "../public/src/domain/authored-choices.js";
+import { projectAuthoredChoices, projectCheckChoices, publishedArtifactChoices } from "../public/src/domain/authored-choices.js";
 
 test("projects authored labels and text without requiring game-system degrees", () => {
   const group = { id: "gate", title: "Gate response", choices: [
@@ -29,4 +29,17 @@ test("adapts only published PF2e degrees and preserves their command IDs", () =>
     ],
   });
   assert.equal(projectCheckChoices({ id: "check", title: "Climb", degrees: {} }), null);
+});
+
+test("previews explicit published choices and resolved shortcuts without inventing data", () => {
+  const source = { id: "decision", title: "Gate", payload: {
+    gmChoices: { version: 1, choices: [{ id: "open", label: "Open", deliveryText: "The gate opens." }] },
+  } };
+  const expected = { id: "decision", title: "Gate", choices: [{ id: "open", label: "Open", text: "The gate opens." }] };
+  assert.deepEqual(publishedArtifactChoices({ data: source }), expected);
+  assert.deepEqual(publishedArtifactChoices({ data: { id: "shortcut", resolvedSource: source } }), expected);
+  assert.equal(publishedArtifactChoices({ data: { ...source, broken: true } }), null);
+  assert.equal(publishedArtifactChoices({ data: { ...source, payload: { gmChoices: { version: 2, choices: [] } } } }), null);
+  assert.equal(publishedArtifactChoices({ data: { ...source, payload: { text: "Open the gate" } } }), null);
+  assert.equal(publishedArtifactChoices({ data: { ...source, payload: { gmChoices: { version: 1, choices: [{ id: "open", label: "Open" }] } } } }), null);
 });

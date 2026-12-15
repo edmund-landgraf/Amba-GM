@@ -25,3 +25,20 @@ export function projectCheckChoices(table) {
     })),
   });
 }
+
+// Proposed optional payload on a frozen GM artifact. Ignore unknown versions
+// and malformed data. This projection never grants permission to record.
+export function publishedArtifactChoices(entry) {
+  const data = entry?.data;
+  if (!data || data.broken || entry.page?.metadata?.shortcutBroken) return null;
+  const source = data.resolvedSource || data;
+  const definition = source.payload?.gmChoices;
+  if (definition?.version !== 1 || !Array.isArray(definition.choices)) return null;
+  return projectAuthoredChoices({
+    id: source.id,
+    title: source.title,
+    choices: definition.choices.map(choice => choice && ({
+      id: choice.id, label: choice.label, text: choice.deliveryText,
+    })),
+  });
+}
