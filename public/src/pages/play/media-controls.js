@@ -1,5 +1,5 @@
 import { element, button } from "../../components/dom.js";
-import { apiBaseUrl } from "../../services/amba.js";
+import { adventureProvider } from "../../services/adventure-provider.js";
 import { safeMediaUrl } from "../../domain/artifact-context.js";
 import { mountReadAlouds, SPEECH_LIMIT } from "./read-aloud.js";
 
@@ -13,7 +13,7 @@ const voices = [
   ["storyteller-female", "female", "Female — Australia"],
 ];
 export function createMediaControls() {
-  const base = new URL(apiBaseUrl, location.href).origin;
+  const base = new URL(adventureProvider.assetBaseUrl, location.href).origin;
   let voiceId = voices[0][0], request, narration, objectUrl, activeView;
   let ambient = [], currentPage, ambientPlaying = false, ambientGeneration = 0;
   function stopSpeech(state = "idle", message = "") {
@@ -41,11 +41,9 @@ export function createMediaControls() {
     const controller = new AbortController(); request = controller;
     const chosen = voices.find(v => v[0] === voiceId) || voices[0];
     try {
-      const response = await fetch(apiBaseUrl + "/tts/speak", {
-        method: "POST", credentials: "include", signal: controller.signal,
-        headers: { "Content-Type": "application/json", Accept: "audio/mpeg" },
-        body: JSON.stringify({ text: view.text, gender: chosen[1], voiceId: chosen[0] }),
-      });
+      const response = await adventureProvider.speak(
+        { text: view.text, gender: chosen[1], voiceId: chosen[0] }, controller.signal,
+      );
       if (controller.signal.aborted || request !== controller) return;
       if (!response.ok || !response.headers.get("content-type")?.startsWith("audio/")) throw new Error("AMBA speech audio is unavailable.");
       const blob = await response.blob();

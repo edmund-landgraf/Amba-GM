@@ -4,9 +4,10 @@ import { renderPublishedContent } from "./published-content.js";
 import { createReferenceIndex } from "./reference-index.js";
 import { mountPreparedDialogue } from "./prepared-dialogue.js";
 import { matchCanonicalChecks } from "../../domain/challenge-context.js";
+import { adventureProvider } from "../../services/adventure-provider.js";
 
 export function createArtifactViewer(snapshot, index, readerUrl, { renderChecks } = {}) {
-  const baseUrl = new URL(window.AMBA_GM_CONFIG?.apiBaseUrl || "/api/v1", location.href).origin;
+  const baseUrl = new URL(adventureProvider.assetBaseUrl, location.href).origin;
   const resolveReference = (href, nodeId) => classifyReference(href, nodeId, snapshot, readerUrl, baseUrl);
   const tones = referenceToneIndex(snapshot.tree);
   const toneFor = id => tones.get(id) || "";

@@ -1,7 +1,7 @@
 import { $ } from "../../components/dom.js";
 import { setMessage } from "../../components/status.js";
 import { state } from "../../application/session.js";
-import { apiGet, apiBaseUrl, lookupWgRoster, resolveSyndicateReaderUrl } from "../../services/amba.js";
+import { adventureProvider } from "../../services/adventure-provider.js";
 import { openCampaigns } from "../campaigns/index.js";
 import { openWorkspace } from "../play/index.js";
 import { openPartySetup } from "../campaigns/party-setup.js";
@@ -9,7 +9,6 @@ import { activeSession, campaignScope } from "../../domain/campaigns.js";
 import { indexPublishedAdventure } from "../../domain/published-adventure.js";
 import { campaignStore } from "../../services/campaign-store.js";
 import { previewCampaignStore } from "../../services/preview-campaign-store.js";
-import { serverCampaignStore } from "../../services/server-campaign-store.js";
 import { resolveCampaignPersistence } from "../../services/campaign-persistence.js";
 
 const modulePanel = $("module-panel");
@@ -76,9 +75,9 @@ export async function openOverview() {
   try {
     let fullMeta = null;
     try {
-      const status = await apiGet(`/modules/${encodeURIComponent(module.id)}/syndication`);
+      const status = await adventureProvider.getPublicationMetadata(module.id);
       fullMeta = status.syndications?.full;
-      readerUrl = resolveSyndicateReaderUrl(fullMeta);
+      readerUrl = adventureProvider.readerUrl(fullMeta);
       if (Array.isArray(fullMeta?.publishedPageIds)) {
         appendFact(facts, "Published pages", fullMeta.publishedPageIds.length);
       }
@@ -91,12 +90,12 @@ export async function openOverview() {
     if (request !== overviewRequest) return;
     let snapshot;
     try {
-      snapshot = await apiGet(`/modules/${encodeURIComponent(module.id)}/syndication/gm`);
+      snapshot = await adventureProvider.loadPublishedAdventure(module.id);
     } catch (error) {
       const message = error instanceof Error ? error.message : "";
       if (error?.status === 404 || /no full tree export/i.test(message)) {
         note.textContent =
-          `No full tree export on ${apiBaseUrl}. In AMBA open Module → Syndication → Refresh full export (the same AMBA you signed into). Setting Publication to Published is not enough.`;
+          `No compiled publication is available. In AMBA open Module → Syndication → Refresh full export (the same AMBA you signed into). Setting Publication to Published is not enough.`;
         return;
       }
       throw error;
@@ -125,9 +124,9 @@ export async function openOverview() {
       try {
         const identity = user => user?.user?.id || user?.id;
         const ownerId = identity(state.user);
-        if (!ownerId || identity(await apiGet("/auth/me")) !== ownerId) throw new Error("AMBA account changed. Reconnect before opening campaigns.");
-        const snapshot = await apiGet(`/modules/${encodeURIComponent(module.id)}/syndication/gm`);
-        if (identity(await apiGet("/auth/me")) !== ownerId) throw new Error("AMBA account changed. Reconnect before opening campaigns.");
+        if (!ownerId || identity(await adventureProvider.getCurrentUser()) !== ownerId) throw new Error("AMBA account changed. Reconnect before opening campaigns.");
+        const snapshot = await adventureProvider.loadPublishedAdventure(module.id);
+        if (identity(await adventureProvider.getCurrentUser()) !== ownerId) throw new Error("AMBA account changed. Reconnect before opening campaigns.");
         if (request !== overviewRequest) return;
         if (snapshot.moduleId !== module.id || !snapshot.revision || !Array.isArray(snapshot.tree) || !snapshot.pages) throw new Error("Invalid published adventure.");
         const published = indexPublishedAdventure(snapshot);
@@ -164,15 +163,15 @@ export async function openOverview() {
             moduleTitle: module.title,
             onBack: () => { setup.remove(); browse.disabled = false; open.disabled = false; },
             onContinue: partyPcIds => { setup.remove(); void begin(partyPcIds); },
-            lookupWgRoster,
+            lookupWgRoster: adventureProvider.lookupWgRoster,
           });
           overviewPanel.before(setup);
         } else {
-          const scope = campaignScope(new URL(apiBaseUrl, location.href).href, ownerId, module.id);
+          const scope = campaignScope(new URL(adventureProvider.storageNamespace, location.href).href, ownerId, module.id);
           const persistence = await resolveCampaignPersistence(location.origin);
           const browserStore = () => campaignStore(window.indexedDB, scope);
           const server = persistence === "postgres" || persistence === "sqlite";
-          const store = server ? serverCampaignStore(ownerId, module.id) : browserStore();
+          const store = server ? adventureProvider.campaignStore(ownerId, module.id) : browserStore();
           let legacyStore;
           if (server) try { legacyStore = browserStore(); } catch {}
           await openCampaigns({
@@ -217,39 +216,35 @@ function identityOf(user) {
 
 async function runtimeFor(module) {
   const ownerId = identityOf(state.user);
-  if (!ownerId || identityOf(await apiGet("/auth/me")) !== ownerId) {
+  if (!ownerId || identityOf(await adventureProvider.getCurrentUser()) !== ownerId) {
     throw new Error("AMBA account changed. Reconnect before opening campaigns.");
   }
   let readerUrl = null;
   try {
-    const status = await apiGet(`/modules/${encodeURIComponent(module.id)}/syndication`);
-    readerUrl = resolveSyndicateReaderUrl(status.syndications?.full);
+    const status = await adventureProvider.getPublicationMetadata(module.id);
+    readerUrl = adventureProvider.readerUrl(status.syndications?.full);
   } catch {
     /* The GM tree is authoritative when syndication metadata is missing. */
   }
   let snapshot;
   try {
-    snapshot = await apiGet(`/modules/${encodeURIComponent(module.id)}/syndication/gm`);
+    snapshot = await adventureProvider.loadPublishedAdventure(module.id);
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
     if (error?.status === 404 || /no full tree export/i.test(message)) {
-      throw new Error(`No full tree export on ${apiBaseUrl}. In AMBA open Module → Syndication → Refresh full export.`);
+      throw new Error(`No compiled publication is available. In AMBA open Module → Syndication → Refresh full export.`);
     }
     throw error;
   }
-  if (identityOf(await apiGet("/auth/me")) !== ownerId) throw new Error("AMBA account changed. Reconnect before opening campaigns.");
+  if (identityOf(await adventureProvider.getCurrentUser()) !== ownerId) throw new Error("AMBA account changed. Reconnect before opening campaigns.");
   if (snapshot.moduleId !== module.id || !snapshot.revision || !Array.isArray(snapshot.tree) || !snapshot.pages) {
     throw new Error("Invalid published adventure.");
   }
-  const scope = campaignScope(new URL(apiBaseUrl, location.href).href, ownerId, module.id);
-  let persistence = "none";
-  try {
-    const gm = await fetch("/api/gm/status", { cache: "no-store" });
-    if (gm.ok) persistence = (await gm.json()).persistence || "none";
-  } catch { /* browser store below */ }
+  const scope = campaignScope(new URL(adventureProvider.storageNamespace, location.href).href, ownerId, module.id);
+  const persistence = await resolveCampaignPersistence(location.origin);
   const browserStore = () => campaignStore(window.indexedDB, scope);
   const server = persistence === "postgres" || persistence === "sqlite";
-  const store = server ? serverCampaignStore(ownerId, module.id) : browserStore();
+  const store = server ? adventureProvider.campaignStore(ownerId, module.id) : browserStore();
   let legacyStore;
   if (server) try { legacyStore = browserStore(); } catch { /* local history stays unread */ }
   return {
@@ -339,7 +334,7 @@ export async function startSessionFromModule(module) {
         snapshot: ctx.snapshot,
         moduleTitle: module.title,
         onBack: () => { setup.remove(); showChooser(); setMessage(""); },
-        lookupWgRoster,
+        lookupWgRoster: adventureProvider.lookupWgRoster,
         onContinue: async partyPcIds => {
           const saved = await ctx.store.change({
             id: campaign.id, revision: campaign.revision, expectedVersion: campaign.version,
