@@ -67,6 +67,29 @@ const table = { id: "canonical", title: "Responding to the Shades", check: { ski
 const second = { ...table, id: "second", title: "Second check" };
 const session = { id: "s1", number: 1, startedAt: "2026-11-30T10:00:00Z", endedAt: null };
 
+test("published alternatives show their own DC and record only the selected check", t => {
+  withDom(t);
+  const root = new NodeDouble("section"), calls = [];
+  const diplomacy = { id: "dip", title: "Passage (Diplomacy)", check: { dc: 17, skills: ["Diplomacy"] }, degrees: { success: "Spoken route" } };
+  const deception = { id: "dec", title: "Passage (Deception)", check: { dc: 18, dcLabel: "DC 18", skills: ["Deception"] }, degrees: { success: "Conceal detail" } };
+  const render = createChallengeRenderer({
+    published: { getPage: () => ({ challenges: [diplomacy, deception] }) },
+    getCampaign: () => ({ sessions: [session], outcomes: [] }), isBusy: () => false,
+    getActor: () => ({ actor: "Party", pcId: null }), mutate: command => calls.push(command),
+    afterRecord() {}, renderHistory() {},
+  });
+  render(root, "room");
+  const choice = button(root, "Passage (Deception)");
+  assert.equal(choice.getAttribute("aria-label"), "Passage (Deception) — Deception · DC 18");
+  assert.match(root.textContent, /Diplomacy · DC 17/);
+  choice.click();
+  assert.match(root.textContent, /Conceal detail/);
+  button(root, "SuccessConceal detail").click();
+  assert.equal(calls[0].table, deception);
+  assert.equal(calls[0].degree, "success");
+  assert.equal(Object.hasOwn(calls[0], "skill"), false);
+});
+
 test("challenge view preserves canonical identity, live actor/session and disposition commands", t => {
   withDom(t);
   const root = new NodeDouble("section");
