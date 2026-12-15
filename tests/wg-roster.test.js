@@ -20,3 +20,10 @@ test("roster preview rejects a payload that is not a character list", () => {
   assert.equal(readWgRosterPreview({ characters: { id: "1" } }), null);
   assert.equal(readWgRosterPreview(null), null);
 });
+
+test("roster preview deduplicates IDs while retaining distinct same-name candidates", () => {
+  const rows = readWgRosterPreview({ characters: [
+    { id: "1", name: "Ash" }, { id: " 1 ", name: "Ash" }, { id: "2", name: "Ash" },
+  ] });
+  assert.deepEqual(rows.map(row => row.id), ["1", "2"]);
+});
