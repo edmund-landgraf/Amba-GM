@@ -1,7 +1,7 @@
 import { $ } from "../../components/dom.js";
 import { setMessage } from "../../components/status.js";
 import { state } from "../../application/session.js";
-import { apiGet, apiBaseUrl } from "../../services/amba.js";
+import { adventureProvider } from "../../services/adventure-provider.js";
 import { listSessionsFromModule, openOverview, startSessionFromModule } from "../overview/index.js";
 import { setAccountPicture } from "../../components/account-menu.js";
 
@@ -164,8 +164,8 @@ async function loadModules(options = {}) {
   setMessage("Loading your AMBA module list…");
   connectButton.disabled = true;
   try {
-    const user = await apiGet("/auth/me");
-    const modules = await apiGet("/modules?status=published");
+    const user = await adventureProvider.getCurrentUser();
+    const modules = await adventureProvider.listPublishedAdventures();
     if (!Array.isArray(modules)) throw new Error("AMBA returned an unexpected module list.");
     state.user = user;
     state.modules = modules.filter((item) => item && typeof item.id === "string" && typeof item.title === "string");
@@ -186,26 +186,13 @@ async function loadModules(options = {}) {
     if (state.modules.length) {
       setMessage(`${state.modules.length} published module${state.modules.length === 1 ? "" : "s"} ready for Play Now.`);
     } else {
-      const all = await apiGet("/modules?status=both");
-      const drafts = Array.isArray(all)
-        ? all.filter((item) => item?.publicationStatus !== "published")
-        : [];
-      if (drafts.length) {
-        const names = drafts.slice(0, 3).map((m) => m.title).join(", ");
-        const more = drafts.length > 3 ? ` (+${drafts.length - 3} more)` : "";
-        setMessage(
-          `Signed in, but Play Now only lists Published modules. You have ${drafts.length} draft${drafts.length === 1 ? "" : "s"} (${names}${more}). In AMBA, set Publication to Published and refresh full syndication.`,
-          "error"
-        );
-      } else {
-        setMessage("No modules in this AMBA account yet.");
-      }
+      setMessage("No published adventures are available for this account.");
     }
   } catch (error) {
     setConnected(false);
     const msg = error instanceof Error ? error.message : "Could not connect to AMBA.";
     const needsSignIn = /sign-in/i.test(msg);
-    const stackHint = `GM uses ${apiBaseUrl}. Sign in opens AMBA and leaves that app open. This screen checks for the session.`;
+    const stackHint = `Sign in to ${adventureProvider.name} in this browser, then connect.`;
     if (silent && needsSignIn) {
       setMessage(`Sign in to AMBA in this browser, then connect. ${stackHint}`);
     } else if (needsSignIn) {

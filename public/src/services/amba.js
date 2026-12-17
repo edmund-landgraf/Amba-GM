@@ -1,4 +1,4 @@
-const config = window.AMBA_GM_CONFIG || {};
+const config = globalThis.window?.AMBA_GM_CONFIG || {};
 export const apiBaseUrl = String(config.apiBaseUrl || "/api/v1").replace(/\/$/, "");
 export const appUrl = String(config.appUrl || apiBaseUrl.replace(/\/api\/v1$/, "")).replace(/\/$/, "");
 
