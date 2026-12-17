@@ -2,8 +2,27 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { inspectProcess, parseSettings, probeStatus } from '../tools/phase-b-evidence.mjs';
+import { join, resolve } from 'node:path';
+import { inspectProcess, inspectRevision, parseSettings, probeStatus } from '../tools/phase-b-evidence.mjs';
+
+test('checkout revision evidence uses read-only git commands and reports tracked changes', () => {
+  const checkout = resolve('fixture-checkout'), sha = 'a'.repeat(40), calls = [];
+  const result = inspectRevision(checkout, (command, args, options) => {
+    calls.push({ command, args, options });
+    return args.includes('rev-parse') ? sha + '\n' : ' M tracked.js\n';
+  });
+  assert.deepEqual(result, { sha, trackedDirty: true });
+  assert.equal(calls.length, 2);
+  assert.ok(calls.every(c => c.command === 'git' && c.options.env.GIT_OPTIONAL_LOCKS === '0'));
+  assert.ok(calls[1].args.includes('--untracked-files=no'));
+});
+
+test('unavailable or invalid revision evidence is unknown, never clean', () => {
+  const checkout = resolve('fixture-checkout');
+  assert.deepEqual(inspectRevision(checkout, () => { throw new Error('git unavailable'); }), { sha: null, trackedDirty: null });
+  assert.deepEqual(inspectRevision(checkout, () => 'unexpected output'), { sha: null, trackedDirty: null });
+  assert.throws(() => inspectRevision('relative'), /absolute checkout/);
+});
 
 function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), 'phase-b-'));
