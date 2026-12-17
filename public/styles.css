@@ -318,3 +318,5 @@ footer { margin: 37px 0 0; padding-top: 17px; border-top: 1px solid var(--line);
 /* EWR-05: recording region stays beside the full authored challenge. */
 .gm-integrated-checks { border-top:1px solid var(--line); margin-top:.8rem; padding-top:.6rem; min-width:0; }
 .gm-integrated-checks .challenge-block { overflow-wrap:anywhere; }
+.gm-check-option { display:flex; flex-direction:column; align-items:flex-start; gap:.15rem; padding:.2rem; }
+.gm-check-option small { color:var(--muted); overflow-wrap:anywhere; }
