@@ -127,7 +127,7 @@ try {
   await campaignButton("First table", "Resume campaign").click();
   await page.getByRole("checkbox", { name: "Kota", exact: true }).check();
   await page.getByRole("checkbox", { name: "Other pregen", exact: true }).uncheck();
-  await button("Import PCs to campaign").click();
+  await button("Save AMBA pregen party").click();
   await button("Start session 1").click();
   await visible(button("End session 1"));
   assert.equal(await button("Other pregen").count(), 0, "Only selected pregens are shown");
@@ -235,7 +235,7 @@ try {
   await page.getByRole("textbox", { name: "New campaign name" }).fill("Second table");
   await button("Start a new game").click();
   await campaignButton("Second table", "Resume campaign").click();
-  await button("Import PCs to campaign").click();
+  await button("Save AMBA pregen party").click();
   await visible(button("Start session 1"));
   await history().click();
   await visible(page.getByText("No accepted outcomes yet.", { exact: true }).first());
