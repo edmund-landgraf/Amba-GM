@@ -1,12 +1,14 @@
 import { element, button } from "../../components/dom.js";
-import { artifactContext, groupArtifacts, effectiveType, classifyReference, referenceToneIndex, safeMediaUrl, randomTableRows } from "../../domain/artifact-context.js";
+import { artifactContext, encounterResources, groupArtifacts, effectiveType, classifyReference, referenceToneIndex, safeMediaUrl, randomTableRows } from "../../domain/artifact-context.js";
 import { renderPublishedContent } from "./published-content.js";
 import { createReferenceIndex } from "./reference-index.js";
 import { mountPreparedDialogue } from "./prepared-dialogue.js";
 import { matchCanonicalChecks } from "../../domain/challenge-context.js";
+import { adventureProvider } from "../../services/adventure-provider.js";
+import { publishedArtifactChoices } from "../../domain/authored-choices.js";
 
 export function createArtifactViewer(snapshot, index, readerUrl, { renderChecks } = {}) {
-  const baseUrl = new URL(window.AMBA_GM_CONFIG?.apiBaseUrl || "/api/v1", location.href).origin;
+  const baseUrl = new URL(adventureProvider.assetBaseUrl, location.href).origin;
   const resolveReference = (href, nodeId) => classifyReference(href, nodeId, snapshot, readerUrl, baseUrl);
   const tones = referenceToneIndex(snapshot.tree);
   const toneFor = id => tones.get(id) || "";
@@ -132,6 +134,18 @@ export function createArtifactViewer(snapshot, index, readerUrl, { renderChecks 
     mountPreparedDialogue(content);
     if (!content && !page.artUrl) parent.append(element("p", "No published document body."));
     const type = entry && effectiveType(entry);
+    const choices = publishedArtifactChoices(entry);
+    if (choices) {
+      const section = element("section");
+      section.append(element("h4", "Authored choices"));
+      section.append(element("small", "Published reference. Recording requires runtime support."));
+      const list = element("dl");
+      for (const choice of choices.choices) {
+        list.append(element("dt", choice.label), element("dd", choice.text));
+      }
+      section.append(list);
+      parent.append(section);
+    }
     if (type === "random_table") decorateRandomTables(content, payload);
     if (type === "map") decorateMap(content, entry, payload);
     if (entry?.data && payload && (!type || type === "pdf" || type === "shortcut" || groupArtifacts([entry])[0]?.key === "other")) {
@@ -170,6 +184,7 @@ export function createArtifactViewer(snapshot, index, readerUrl, { renderChecks 
     // Keep the existing container checkpoint identity available even if
     // an equivalent artifact also has extracted checkpoints.
     const npcs = contextualNpcs(locationId);
+    const resources = encounterResources(index, locationId, npcs.ids);
     const tabs = [...groups, ...(npcs.ids.length || npcs.unavailable.length ? [{ key: "npcs", title: "NPCs", items: npcs.ids }] : []), ...(checks.length ? [{ key: "checks", title: "Checks", items: [] }] : []),
       { key: "references", title: "References", items: [] }];
     if (!tabs.some(tab => tab.key === state.group)) state.group = tabs.find(tab => tab.key === "map")?.key ?? tabs.find(tab => tab.key === "challenge")?.key ?? tabs.find(tab => tab.key === "checks")?.key ?? tabs[0].key;
@@ -188,6 +203,24 @@ export function createArtifactViewer(snapshot, index, readerUrl, { renderChecks 
       control.setAttribute("aria-pressed", String(tab.key === state.group));
       control.dataset.node = tab.key;
       bar.append(control);
+    }
+    if (resources.length && !state.consulting) {
+      const section = element("section");
+      section.className = "gm-encounter-resources";
+      section.append(element("h3", "Encounter resources"));
+      section.append(element("small", "Published references for this location. The GM determines which creatures participate."));
+      for (const resource of resources) {
+        const detail = element("details");
+        detail.append(element("summary", resource.kind + " — " + resource.title));
+        let loaded = false;
+        detail.addEventListener("toggle", () => {
+          if (!detail.open || loaded) return;
+          loaded = true;
+          showDocument(detail, resource.id);
+        });
+        section.append(detail);
+      }
+      host.append(section);
     }
     host.append(bar);
     const body = element("div");

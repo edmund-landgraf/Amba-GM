@@ -37,6 +37,26 @@ export function artifactContext(index, pageId) {
   }
   return entries;
 }
+
+/** Published resources at this location, without inferring a combat roster. */
+export function encounterResources(index, pageId, npcIds = []) {
+  const ids = new Set();
+  const rows = [];
+  function add(id, kind, title) {
+    if (!id || ids.has(id)) return;
+    ids.add(id);
+    rows.push({ id, kind, title: title || id });
+  }
+  for (const entry of index.artifactsFor(pageId)) {
+    const type = effectiveType(entry);
+    if (type === "monster_block" || type === "trap") add(entry.id, type === "trap" ? "Hazard" : "Creature", entry.title);
+  }
+  for (const id of npcIds) {
+    const page = index.getPage(id);
+    if (page) add(id, "NPC", page.title);
+  }
+  return rows;
+}
 const referenceTones = { a: "artifact", c: "place", pc: "pc", npc: "npc", sq: "sidequest" };
 /** Authored module paths name the thing a GM must spot while reading aloud. */
 export function referenceTone(href) {
