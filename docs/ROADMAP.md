@@ -59,7 +59,7 @@ This workstream refines M1/M2 without replacing the MVP checklist. Phase B produ
 - [x] EWR-03 (P0): Passage-level read-aloud presentation and privacy regressions.
 - [x] EWR-04 (P1): Contextual NPCs and prepared dialogue.
 - [x] EWR-05 (P1): Integrated challenge view, preserving canonical check identities. Approach-specific recording still needs a coordinated contract.
-- [ ] EWR-06 (P2): Persistent author-defined checkpoints and checklists, after Phase B acceptance and contract approval.
+- [ ] EWR-06 (P2): Persistent author-defined checkpoints and checklists, after Phase B acceptance and contract approval. See [proposed contract and gate](./EWR-06-CHECKPOINT-CONTRACT.md).
 - [ ] EWR-07 (P2): Structured clues, rewards and restrictions; no automatic game decisions.
 - [ ] EWR-08 (P3): Campaign-wide state and storyline projection, Phase C or later.
 
