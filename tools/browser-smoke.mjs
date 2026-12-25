@@ -162,12 +162,13 @@ try {
   await visible(page.getByText("Full GM guidance remains visible.", { exact: true }));
   await button("Back to references").click();
   await button("Checks").click();
-  await button("Runoff check").click();
+  const publishedCheck = title => page.getByRole("button", { name: new RegExp("^" + title + "(?: — |$)") });
+  await publishedCheck("Runoff check").click();
   await visible(page.getByText("The runoff is diverted.", { exact: true }));
   assert.equal(await page.getByText("The symbol is visible.", { exact: true }).isVisible(), false);
-  await button("Crossing check").click();
+  await publishedCheck("Crossing check").click();
   await visible(page.getByText("The crossing is safe.", { exact: true }));
-  await button("Shrine check").click();
+  await publishedCheck("Shrine check").click();
   await button("Kota").click();
   await button("Success").getByText("The symbol is visible.", { exact: true }).click();
   await visible(page.getByRole("heading", { name: "Kota · Shrine check · Success", exact: true }));
