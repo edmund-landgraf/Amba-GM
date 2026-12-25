@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { artifactContext, classifyReference, effectiveType, groupArtifacts, randomTableRows, referenceTone, referenceToneIndex, safeMediaUrl } from "../public/src/domain/artifact-context.js";
+import { artifactContext, encounterResources, classifyReference, effectiveType, groupArtifacts, randomTableRows, referenceTone, referenceToneIndex, safeMediaUrl } from "../public/src/domain/artifact-context.js";
 
 const moduleId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const id = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
@@ -8,6 +8,23 @@ const missing = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 const base = "https://amba.example";
 const reader = base + "/syndicate/full";
 const snapshot = { moduleId, pages: { [id]: { title: "Published" } } };
+
+test("encounter resources include only published local creatures, hazards and referenced NPCs", () => {
+  const index = {
+    artifactsFor: page => page === "room" ? [
+      { id: "creature", title: "Guard", typeKey: "monster_block" },
+      { id: "hazard", title: "Snare", typeKey: "trap" },
+      { id: "loot", title: "Coin", typeKey: "item" },
+    ] : [],
+    getPage: id => id === "npc" ? { title: "Guide" } : null,
+  };
+  assert.deepEqual(encounterResources(index, "room", ["npc", "npc", "missing"]), [
+    { id: "creature", kind: "Creature", title: "Guard" },
+    { id: "hazard", kind: "Hazard", title: "Snare" },
+    { id: "npc", kind: "NPC", title: "Guide" },
+  ]);
+  assert.deepEqual(encounterResources(index, "other"), []);
+});
 
 test("only authorized published nodes resolve locally", () => {
   assert.deepEqual(classifyReference("/m/" + moduleId + "/a/" + id + "?view=preview", null, snapshot, reader, base), { kind: "internal", id });

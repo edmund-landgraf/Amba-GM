@@ -72,10 +72,32 @@ export function openPartySetup({ snapshot, moduleTitle, onContinue, onBack, look
           return;
         }
         status.textContent = preview.length + " character" + (preview.length === 1 ? "" : "s") + ". Nothing was saved.";
+        const selectedIds = new Set();
+        const count = element("p", "0 candidates selected for review. Import is not available yet.");
+        const boxes = [];
+        const refreshCount = () => { count.textContent = selectedIds.size + (selectedIds.size === 1 ? " candidate" : " candidates") + " selected for review. Import is not available yet."; };
+        const all = button("Select all candidates", () => {
+          for (const [id, box] of boxes) { box.checked = true; selectedIds.add(id); }
+          refreshCount();
+        });
+        results.append(all);
         for (const pc of preview) {
           const bits = [pc.ancestry, pc.className, pc.level == null ? "" : "level " + pc.level].filter(Boolean).join(" · ");
-          results.append(element("p", pc.name + (bits ? " — " + bits : "")));
+          const row = element("label");
+          row.className = "party-row";
+          const box = element("input");
+          box.type = "checkbox";
+          box.checked = false;
+          box.addEventListener("change", () => {
+            if (box.checked) selectedIds.add(pc.id);
+            else selectedIds.delete(pc.id);
+            refreshCount();
+          });
+          boxes.push([pc.id, box]);
+          row.append(box, element("span", pc.name + (bits ? " - " + bits : "")));
+          results.append(row);
         }
+        results.append(count);
       } catch (error) {
         if (generation !== lookupGeneration) return;
         status.textContent = error instanceof Error ? error.message : "Could not look up that campaign.";
@@ -123,7 +145,7 @@ export function openPartySetup({ snapshot, moduleTitle, onContinue, onBack, look
   root.append(layout);
   const bar = element("div");
   bar.className = "row-actions";
-  const importParty = button("Import PCs to campaign", () => onContinue([...selected]));
+  const importParty = button("Save AMBA pregen party", () => onContinue([...selected]));
   importParty.className = "button primary";
   bar.append(button("Back", onBack), importParty);
   root.append(bar);

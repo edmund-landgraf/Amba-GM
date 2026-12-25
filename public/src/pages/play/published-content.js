@@ -1,12 +1,13 @@
 import { element, button } from "../../components/dom.js";
 import { referenceTone, safeMediaUrl } from "../../domain/artifact-context.js";
 import { READ_ALOUD_CLASSES, PRIVATE_CLASSES } from "./read-aloud.js";
+import { adventureProvider } from "../../services/adventure-provider.js";
 
 const allowed = new Set("article section aside header div span p strong em b i small br hr blockquote h1 h2 h3 h4 h5 h6 ul ol li dl dt dd figure figcaption table caption thead tbody tfoot tr th td details summary pre code label".split(" "));
 const semanticClasses = new Set("read-aloud readaloud boxed-text gm-note gm-only secret spoiler amba-checklist amba-checklist--generic amba-checklist--subsystem amba-checklist--takeaways amba-checklist--preparation amba-checklist__grid amba-checklist__section amba-checklist__item amba-checklist__note prep-checklist prep-section prep-check prep-note skill-challenge skill-challenge--pf2e dc-table stat-row check-result prepared-dialogue".split(" "));
 
 export function renderPublishedContent(page, data, options = {}) {
-  const base = options.baseUrl || new URL(window.AMBA_GM_CONFIG?.apiBaseUrl || "/api/v1", location.href).origin;
+  const base = options.baseUrl || new URL(adventureProvider.assetBaseUrl, location.href).origin;
   const media = value => safeMediaUrl(value, base);
   const illustration = !options.hideArt && media(data.artUrl);
   if (illustration) {

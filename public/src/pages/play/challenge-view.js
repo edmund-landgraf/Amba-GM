@@ -1,5 +1,6 @@
 import { element, button } from "../../components/dom.js";
-import { availableDegrees, degreeLabels } from "../../domain/outcomes.js";
+import { degreeLabels } from "../../domain/outcomes.js";
+import { projectCheckChoices } from "../../domain/authored-choices.js";
 import { activeSession } from "../../domain/campaigns.js";
 
 function checkSummary(table) {
@@ -71,7 +72,8 @@ export function createChallengeRenderer({ published, getCampaign, isBusy, getAct
       } else {
         block.append(element("p", "Not yet recorded."));
       }
-      for (const degree of availableDegrees(table)) {
+      for (const choice of projectCheckChoices(table)?.choices || []) {
+        const degree = choice.id;
         const accept = button("", () => {
           const session = activeSession(getCampaign());
           if (!session || isBusy()) return;
@@ -81,12 +83,12 @@ export function createChallengeRenderer({ published, getCampaign, isBusy, getAct
         });
         accept.disabled = !activeSession(campaign);
         accept.classList.add("degree-choice");
-        accept.setAttribute("aria-label", degreeLabels[degree]);
+        accept.setAttribute("aria-label", choice.label);
         accept.setAttribute("data-gm-check-action", "degree:" + table.id + ":" + degree);
-        const description = element("span", table.degrees[degree]);
+        const description = element("span", choice.text);
         description.id = "gm-degree-description-" + degree;
         accept.setAttribute("aria-describedby", description.id);
-        accept.append(element("strong", degreeLabels[degree]), description);
+        accept.append(element("strong", choice.label), description);
         block.append(accept);
       }
       const dispositions = element("div");

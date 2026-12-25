@@ -90,6 +90,29 @@ test("published alternatives show their own DC and record only the selected chec
   assert.equal(Object.hasOwn(calls[0], "skill"), false);
 });
 
+test("WG candidate selection is review-only and never changes the pregen party", async t => {
+  withDom(t);
+  const saved = [];
+  const root = openPartySetup({ snapshot: { tree: [{ kind: "pc", pageId: "pc", title: "Pregen" }] },
+    moduleTitle: "Adventure", onBack() {}, onContinue: ids => saved.push(ids),
+    lookupWgRoster: async () => ({ characters: [{ id: "1", name: "Ash" }, { id: "2", name: "Ash" }] }),
+  });
+  const field = all(root, n => n.tag === "input" && n.type === "text")[0];
+  field.value = "42";
+  await button(root, "Look up campaign").events.get("click")();
+  const results = all(root, n => n.className === "party-roster")[0];
+  const boxes = all(results, n => n.tag === "input");
+  assert.equal(boxes.length, 2);
+  button(root, "Select all candidates").click();
+  assert.ok(boxes.every(b => b.checked));
+  boxes[0].checked = false; boxes[0].events.get("change")();
+  assert.match(results.textContent, /1 candidate selected for review/);
+  button(root, "Save AMBA pregen party").click();
+  assert.deepEqual(saved, [["pc"]]);
+  field.events.get("input")();
+  assert.equal(results.textContent, "");
+});
+
 test("challenge view preserves canonical identity, live actor/session and disposition commands", t => {
   withDom(t);
   const root = new NodeDouble("section");
