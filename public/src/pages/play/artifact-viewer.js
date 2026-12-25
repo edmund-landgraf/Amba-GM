@@ -1,5 +1,5 @@
 import { element, button } from "../../components/dom.js";
-import { artifactContext, groupArtifacts, effectiveType, classifyReference, safeMediaUrl, randomTableRows } from "../../domain/artifact-context.js";
+import { artifactContext, groupArtifacts, effectiveType, classifyReference, referenceToneIndex, safeMediaUrl, randomTableRows } from "../../domain/artifact-context.js";
 import { renderPublishedContent } from "./published-content.js";
 import { createReferenceIndex } from "./reference-index.js";
 import { mountPreparedDialogue } from "./prepared-dialogue.js";
@@ -8,6 +8,8 @@ import { matchCanonicalChecks } from "../../domain/challenge-context.js";
 export function createArtifactViewer(snapshot, index, readerUrl, { renderChecks } = {}) {
   const baseUrl = new URL(window.AMBA_GM_CONFIG?.apiBaseUrl || "/api/v1", location.href).origin;
   const resolveReference = (href, nodeId) => classifyReference(href, nodeId, snapshot, readerUrl, baseUrl);
+  const tones = referenceToneIndex(snapshot.tree);
+  const toneFor = id => tones.get(id) || "";
   const { references, backlinks, breadcrumb, narrativeIdsByOwner, contextualNpcs } = createReferenceIndex(snapshot, index, resolveReference);
 
   // The selected document and back stack are purely view state, scoped per
@@ -46,7 +48,9 @@ export function createArtifactViewer(snapshot, index, readerUrl, { renderChecks 
       if (!page) continue;
       const row = element("div");
       row.className = "gm-reference-row";
-      row.append(button(page.title || id, () => openReference(id)));
+      const open = button(page.title || id, () => openReference(id));
+      if (toneFor(id)) open.dataset.tone = toneFor(id);
+      row.append(open);
       if (breadcrumb.has(id)) row.append(element("small", breadcrumb.get(id)));
       parent.append(row);
     }
@@ -124,7 +128,7 @@ export function createArtifactViewer(snapshot, index, readerUrl, { renderChecks 
     parent.append(element("h3", page.title));
     if (breadcrumb.has(id)) parent.append(element("small", breadcrumb.get(id)));
     if (entry?.data?.broken || page.metadata?.shortcutBroken) parent.append(element("p", "The published shortcut target is missing."));
-    const content = renderPublishedContent(parent, page, { baseUrl, resolveReference, openReference });
+    const content = renderPublishedContent(parent, page, { baseUrl, resolveReference, openReference, referenceTone: toneFor });
     mountPreparedDialogue(content);
     if (!content && !page.artUrl) parent.append(element("p", "No published document body."));
     const type = entry && effectiveType(entry);
@@ -182,6 +186,7 @@ export function createArtifactViewer(snapshot, index, readerUrl, { renderChecks 
         paint();
       });
       control.setAttribute("aria-pressed", String(tab.key === state.group));
+      control.dataset.node = tab.key;
       bar.append(control);
     }
     host.append(bar);
@@ -229,6 +234,7 @@ export function createArtifactViewer(snapshot, index, readerUrl, { renderChecks 
           paint();
         });
         control.setAttribute("aria-pressed", String(item.id === entry.id));
+        control.dataset.node = effectiveType(item) || group.key;
         choices.append(control);
       }
       body.append(choices);
@@ -256,7 +262,7 @@ export function createArtifactViewer(snapshot, index, readerUrl, { renderChecks 
       paint();
     },
     narrativeOptions(pageId) {
-      return { baseUrl, resolveReference, openReference,
+      return { baseUrl, resolveReference, openReference, referenceTone: toneFor,
         excludeArtifacts: new Set(index.artifactsFor(pageId).map(a => a.id)) };
     },
   };

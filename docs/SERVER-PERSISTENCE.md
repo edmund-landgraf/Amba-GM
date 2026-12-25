@@ -35,3 +35,15 @@ Browser-only campaigns are not automatically uploaded or discarded. The selector
 Run all verification locally with `node tools/local-ci.mjs` from the checkout (Node 22.13+, locally installed Playwright and Chromium). To use an installed Chromium executable, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE`. An explicit `--skip-browser` reports partial completion only. No GitHub Actions runs or reruns are authorized; never substitute hosted CI for unavailable local tooling. The process regression uses disposable local SQLite and a mocked upstream to verify real GM restart and proxy failure behavior, not actual AMBA PostgreSQL acceptance.
 
 Node unit/integration tests exercise grant tampering/expiry, HTTP authorization, SQLite reopen and replay/version/account/module isolation. Chromium smoke uses a mock AMBA authorization endpoint but the real GM HTTP server and SQLite database; it restarts the server, opens a fresh browser profile, resumes history, checks another account and concurrent commands. The companion AMBA CI verifies canonicalization from the real published challenge extractor and API typecheck. A paired live deployment smoke test, review of auth origin/config, backup restore and private data access is still required before production rollout.
+
+## Phase B read-only evidence collection
+
+On the Linux VPS, identify the actual GM and AMBA API Node process IDs (not PM2's daemon or an npm wrapper) and checkout directories. Run the collector as the authorized service account, with sufficient permission to inspect both processes:
+
+```sh
+node tools/phase-b-evidence.mjs GM_PID /absolute/Amba-GM AMBA_PID /absolute/AdventureMakerByAct
+```
+
+Replace all four arguments with verified values. This only reads launch environment, current .env files, known SQLite file metadata and open descriptor names, and GETs the public GM persistence status. It emits known configuration indicators rather than secret values or raw environment/HTTP contents. A process launched before .env edits may have different effective settings; /proc/environ alone cannot prove live configuration. Missing permissions or process identity changes block collection. Unknown paths, historical stores, process identity, actual deployed revisions, migrations, and authenticated campaign tests require independent checks. The inventory is not exhaustive; never remove or relocate files to obtain a clean report. Exit 2 means evidence collected, not acceptance; exit 1 means incomplete collection. Follow the full MVP.md Phase B cutover procedure before any configuration change or production restart.
+
+Local isolated fixture regression: `node --test tests/phase-b-evidence.test.mjs`. No production account or write is used.

@@ -58,6 +58,7 @@ Reference UX: [`play-now-mockups.html`](./play-now-mockups.html) screens **01–
 - [x] Skip / not applicable as distinct recorded states (not the same as “never clicked”).
 - [x] When GM server persistence is off, **Manage campaigns** uses IndexedDB so resume works after refresh.
 - [x] Party setup shows WGUI/Foundry as future sources; Campaign tab groups nodes by scene.
+- [x] Local dev: loopback `config.js`, **Sign in to AMBA**, and overview note without authoring `unreleasedChanges` warning.
 
 ### Phase B — Production ledger (AMBA + VPS)
 
@@ -91,6 +92,14 @@ Reference UX: [`play-now-mockups.html`](./play-now-mockups.html) screens **01–
 - Updated the local browser smoke to use auto-connect, module cards, current campaign and party controls, story search, History tab, roster persistence, removal/reload and second-account write denial. Syntax passed; Chromium 144 launched, but its administrator URL policy blocked loopback navigation before any UI interactions. Browser acceptance is still unverified. Do not change the environment policy or call this a browser pass.
 - No production settings, data, services, authoring or Phase C changes. Production Phase B acceptance remains open.
 
+#### Production evidence — 2026-12-01 (inventory only; smoke still open)
+
+Collected on `vps-jxnm` with `node tools/phase-b-evidence.mjs` (exit 2). No env updater, service restart, migration, or campaign write was run in this pass. Nginx for `amba-gm.unwhelm.online` already terminated TLS and proxied `/api/gm/`; `curl -fsS https://amba-gm.unwhelm.online/api/gm/status` returned `{"persistence":"postgres"}`.
+
+- GM PM2 `amba-gm` pid 819447, Node child 819468, cwd `/home/administrator/node-sites/Amba-GM`, checkout `e6488a2` (`main` matches origin; untracked `package-lock.json` only). Launch environment plus `.env` indicate postgres, the expected origin, and the expected API base. The GM process has no signing secret, which matches the stateless proxy. Open-fd scan found no SQLite descriptors. Known data paths held no `campaigns.sqlite` artifact.
+- AMBA PM2 `amba-api` pid 1014983, cwd `/home/administrator/node-sites/AdventureMakerByAct`, checkout `dd8b42d3` (`main` matches origin; unrelated untracked help-doc and image files). Launch environment indicates postgres and a configured signing secret. `prisma migrate status` reported 45 migrations, schema up to date. `_prisma_migrations` has finished `20261127080000_gm_runtime_events` and `20261128140000_gm_runtime_party`. `GmRuntimeCampaign.partyPcIds` exists. Production holds 1 GM runtime campaign and 5 `GmRuntime*` tables; row contents were not read.
+- Outstanding, so the four unchecked Phase B boxes stay open: a paired two-account smoke on a disposable published module (create, setParty, record, correct, remove, reload, replay, stale 409, second-account denial), a second GM restart that resumes that same campaign, and an explicit statement that no other SQLite copy or backup is still writable. Status and an empty known-path inventory do not by themselves retire SQLite or prove upstream writes.
+
 - Pre-merge review: closed a production browser-storage fallback gap. Production hostname requires an explicit `postgres` status before opening saved campaigns; failed or malformed status fails closed in every environment. The explicit development `none` mode still permits browser storage. Local Node suite now passes 41/41 (including three status-selection regression tests); browser smoke remains blocked by the execution environment. This is a source merge candidate, not authorization to deploy or retire existing SQLite storage.
 
 #### Production acceptance / cutover gate
@@ -116,10 +125,9 @@ Reference UX: [`play-now-mockups.html`](./play-now-mockups.html) screens **01–
 npm run dev
 ```
 
-Open **http://127.0.0.1:3010** (not `localhost`, so it matches `AMBA_GM_RUNTIME_ORIGIN` if you add a secret later).
+Open **http://127.0.0.1:3010** (not `localhost`, so it matches `AMBA_GM_RUNTIME_ORIGIN` if you add a secret later). Run local AMBA API (`3101`) and UI (`5190`); `config.js` selects those automatically on loopback.
 
-1. In the same browser, sign in at the AMBA URL in `public/config.js` (e.g. unwhelm.online).
-2. **Connect to AMBA** → pick a **published** module → **Open GM overview**.
+1. **Sign in to AMBA** (same browser), then **Connect to AMBA** → pick a **published** module → **Open GM overview**.
 3. **Browse adventure** — one-off tab; outcomes are not saved.
 4. **Manage campaigns** — SQLite/Postgres when configured; otherwise **this browser** (IndexedDB, survives refresh).
 

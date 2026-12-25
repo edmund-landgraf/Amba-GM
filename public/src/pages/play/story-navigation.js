@@ -26,6 +26,8 @@ export function renderStoryTree(nodes, { published, pages, forceOpen, expandTarg
         onChoose(node, choice);
       });
       choice.dataset.pageId = node.pageId;
+      const nodeKind = node.typeKey || node.kind;
+      if (nodeKind) choice.dataset.node = nodeKind;
       row.append(choice);
     } else row.append(document.createTextNode(title));
     list.append(item);

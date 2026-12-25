@@ -4,6 +4,7 @@ import { renderCampaignDashboard } from "./dashboard.js";
 import { outcomeStorageKey, readOutcomes } from "../../domain/outcomes.js";
 import { openWorkspace } from "../play/index.js";
 import { openPartySetup } from "./party-setup.js";
+import { lookupWgRoster } from "../../services/amba.js";
 
 function downloadJson(value, name) {
   const url = URL.createObjectURL(new Blob([JSON.stringify(value, null, 2)], { type: "application/json" }));
@@ -84,6 +85,7 @@ export async function openCampaigns({ snapshot, moduleTitle, ownerId, store, leg
             snapshot,
             moduleTitle,
             onBack: () => { setup.remove(); root.hidden = false; },
+            lookupWgRoster,
             onContinue: async partyPcIds => {
               const saved = await store.change({
                 id: latest.id, revision: latest.revision, expectedVersion: latest.version,

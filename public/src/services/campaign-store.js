@@ -52,9 +52,18 @@ export function campaignStore(indexedDB, scope) {
     } finally { db.close(); }
   }
 
+  function changeNow(campaigns, input) {
+    const before = campaigns.find((c) => c.id === input.id);
+    let now = new Date().toISOString();
+    if (before && Date.parse(now) <= Date.parse(before.updatedAt)) {
+      now = new Date(Date.parse(before.updatedAt) + 1).toISOString();
+    }
+    return changeCampaign(campaigns, { ...input, now });
+  }
+
   return {
     list: () => transact(null),
     create: input => transact(campaigns => newCampaign(campaigns, { ...input, now: new Date().toISOString() })),
-    change: input => transact(campaigns => changeCampaign(campaigns, { ...input, now: new Date().toISOString() })),
+    change: input => transact(campaigns => changeNow(campaigns, input)),
   };
 }

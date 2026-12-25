@@ -1,1 +1,1 @@
-export const state = { modules: [], selectedModule: null, user: null };
+export const state = { modules: [], selectedModule: null, expandedModuleId: null, user: null };

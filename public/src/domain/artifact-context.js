@@ -37,6 +37,28 @@ export function artifactContext(index, pageId) {
   }
   return entries;
 }
+const referenceTones = { a: "artifact", c: "place", pc: "pc", npc: "npc", sq: "sidequest" };
+/** Authored module paths name the thing a GM must spot while reading aloud. */
+export function referenceTone(href) {
+  const match = String(href || "").match(/\/m\/[^/?#]+\/(a|c|pc|npc|sq)(?=\/)/i);
+  return match ? referenceTones[match[1].toLowerCase()] : "";
+}
+const nodeTones = { npc: "npc", pc: "pc", sidequest: "sidequest", artifact: "artifact", container: "place" };
+/** Page ids to scan colors, from the published tree. Path tone wins when both exist. */
+export function referenceToneIndex(tree) {
+  const tones = new Map();
+  function walk(nodes) {
+    for (const node of nodes || []) {
+      if (!node || typeof node !== "object") continue;
+      const id = typeof node.pageId === "string" ? node.pageId : typeof node.id === "string" ? node.id : "";
+      const tone = nodeTones[node.kind] || "";
+      if (id && tone && !tones.has(id)) tones.set(id, tone);
+      walk(node.children);
+    }
+  }
+  walk(tree);
+  return tones;
+}
 /** Only current-module authored links and this publication's exact node URLs resolve internally. */
 export function classifyReference(href, nodeId, snapshot, readerUrl, baseUrl) {
   const exists = id => uuid.test(id || "") && Object.hasOwn(snapshot.pages, id);

@@ -58,9 +58,32 @@ This workstream refines M1/M2 without replacing the MVP checklist. Phase B produ
 - [x] EWR-02 (P0): Collapsible narrative sections and full narrative fallback.
 - [x] EWR-03 (P0): Passage-level read-aloud presentation and privacy regressions.
 - [x] EWR-04 (P1): Contextual NPCs and prepared dialogue.
-- [x] EWR-05 (P1): Integrated challenge view, preserving canonical check identities; approach-specific recording requires coordinated contract approval.
+- [x] EWR-05 (P1): Integrated challenge view, preserving canonical check identities. Approach-specific recording still needs a coordinated contract.
 - [ ] EWR-06 (P2): Persistent author-defined checkpoints and checklists, after Phase B acceptance and contract approval. See [proposed contract and gate](./EWR-06-CHECKPOINT-CONTRACT.md).
 - [ ] EWR-07 (P2): Structured clues, rewards and restrictions; no automatic game decisions.
 - [ ] EWR-08 (P3): Campaign-wide state and storyline projection, Phase C or later.
 
 Validate locally against Freshwater Hollow, a combat-heavy encounter, a complex mechanical challenge and legacy snapshots. Use `node tools/local-ci.mjs`; GitHub Actions is not authorized.
+
+## Considered: play-materials board (CampaignARKS reference)
+
+Reviewed 2026-12-01 from CampaignARKS screens (home, Play Materials kanban). This is a prep and authoring surface: documents move through Proposed, Idea, Ready, and Used, grouped by Scene Outline, Encounter, and Secrets & Hooks, with arc filters and a quick-create palette (NPC, location, encounter, session, and so on).
+
+**Do not port that board into Amba-GM.** It would add a second authoring store, freeform titles, and text documents. Those belong in AMBA. The live runtime stays button-only and read-only against the published snapshot ([PRODUCT.md](./PRODUCT.md)).
+
+**Useful signal to keep in mind for later workspace work:**
+
+- Ready versus used is the only status pair that maps onto the table. Unrecorded, recorded, skipped, and not applicable already cover that. A separate Proposed/Idea column does not.
+- Grouping by material kind (scene, encounter, secret) is already the adventure tree plus contextual artifacts. A kanban would duplicate navigation.
+- “Next / last session” and a count of ready-to-run items are session chrome, not a new document type. If a later pass shows the next authored beat, derive it from the tree and existing session position.
+- Secrets stay GM-only. A board that lists them beside ready encounters is easy to overshare; any player projection remains a separate decision (M5).
+
+No roadmap box changes from this review. EWR-07 and EWR-08 still require contract approval after Phase B.
+
+## Coloring in the live runtime
+
+Reviewed 2026-12-01. The authoring tool can stay quiet; the GM is scanning a page while the table waits. Color is part of the first read, not a later theme.
+
+Published references already carry a kind. Use it: NPCs, PCs, places, side quests, and artifacts each keep a stable hue in narrative and reference lists. Read-aloud stays green. GM-only and secret text stays purple. Clues, treasure, and warnings keep their own bars.
+
+Navigation and artifact controls are pills. Act, scene, subscene, and encounter use different fills. Map, creature, hazard, table, checklist, reward, and handout pills do too. The open pill stays the solid green selected state. The palette is small and fixed to published type keys. Color marks what is already in the snapshot. It does not add notes, inferred tags, or a second authoring pass.

@@ -59,7 +59,9 @@ export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exi
   let currentButton;
   const sessionControls = element("section");
   const feedback = element("p");
+  feedback.className = "workspace-feedback";
   feedback.setAttribute("role", "status");
+  feedback.setAttribute("aria-live", "polite");
   const tabButtons = {};
 
   function setTab(tab) {
@@ -95,18 +97,37 @@ export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exi
     });
   }
 
+  function setFeedback(text, kind = "") {
+    feedback.textContent = text;
+    if (kind) feedback.dataset.kind = kind;
+    else delete feedback.dataset.kind;
+  }
+
   async function mutate(command, message, after) {
     if (busy || closed) return false;
     busy = true;
     root.setAttribute("aria-busy", "true");
     refreshControls();
-    feedback.textContent = "";
+    setFeedback("");
     let succeeded = false;
     try {
-      campaign = await store.change({ id: campaign.id, revision: snapshot.revision, expectedVersion: campaign.version, command });
+      const updated = await store.change({
+        id: campaign.id,
+        revision: campaign.revision,
+        expectedVersion: campaign.version,
+        command,
+      });
+      const saved = (await store.list()).find((c) => c.id === updated.id);
+      if (!saved || saved.version !== updated.version) {
+        throw new Error("Campaign save did not complete. Check browser storage or GM server configuration.");
+      }
+      campaign = saved;
       succeeded = true;
     } catch (error) {
-      feedback.textContent = (error.message || "Campaign update failed.") + " Reopen the campaign to confirm its saved state.";
+      setFeedback(
+        (error.message || "Campaign update failed.") + " Reopen the campaign to confirm its saved state.",
+        "error"
+      );
     } finally {
       busy = false;
       root.removeAttribute("aria-busy");
@@ -117,7 +138,7 @@ export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exi
     else if (activeTab === "history") showHistory();
     else if (activeTab === "campaign") showCampaign();
     else if (currentId) show(currentId);
-    if (message) feedback.textContent = message;
+    if (message) setFeedback(message + " Saved.", "success");
     return true;
   }
 

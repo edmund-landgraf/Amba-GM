@@ -6,6 +6,7 @@ import { renderCampaignView, renderSessionHistory } from "../public/src/pages/pl
 import { renderStoryTree } from "../public/src/pages/play/story-navigation.js";
 import { renderEncounterView } from "../public/src/pages/play/encounter-view.js";
 import { createReferenceIndex } from "../public/src/pages/play/reference-index.js";
+import { openPartySetup } from "../public/src/pages/campaigns/party-setup.js";
 
 // Minimal DOM double for view/command characterization. HTML parsing, accessibility,
 // real input and navigation are also covered by tools/browser-components.mjs.
@@ -34,6 +35,34 @@ function withDom(t) {
   globalThis.document = { createElement: tag => new NodeDouble(tag), createTextNode: text => String(text) };
   t.after(() => { if (before === undefined) delete globalThis.document; else globalThis.document = before; });
 }
+
+test("editing a WG campaign ID clears the preview and ignores older lookups", async t => {
+  withDom(t);
+  const pending = new Map();
+  const root = openPartySetup({
+    snapshot: { tree: [] }, moduleTitle: "Adventure", onBack() {}, onContinue() {},
+    lookupWgRoster: id => new Promise(resolve => pending.set(id, resolve)),
+  });
+  const [field] = all(root, node => node.tag === "input" && node.type === "text");
+  const find = button(root, "Look up campaign");
+  const results = all(root, node => node.className === "party-roster")[0];
+  field.value = "1";
+  const first = find.events.get("click")();
+  assert.equal(find.disabled, true);
+  field.value = "2";
+  field.events.get("input")();
+  assert.equal(find.disabled, false);
+  const second = find.events.get("click")();
+  pending.get("2")({ characters: [{ id: "b", name: "Second" }] });
+  await second;
+  pending.get("1")({ characters: [{ id: "a", name: "First" }] });
+  await first;
+  assert.match(results.textContent, /Second/);
+  assert.doesNotMatch(results.textContent, /First/);
+  field.value = "";
+  field.events.get("input")();
+  assert.equal(results.textContent, "");
+});
 const table = { id: "canonical", title: "Responding to the Shades", check: { skills: ["Diplomacy", "Nature"], dc: 17 }, degrees: { success: "Spoken route", failure: "No additional favor" } };
 const second = { ...table, id: "second", title: "Second check" };
 const session = { id: "s1", number: 1, startedAt: "2026-11-30T10:00:00Z", endedAt: null };
@@ -125,7 +154,7 @@ test("campaign summary keeps root position and historical outcomes, with explici
 
 test("lazy tree branches read the live current location, render once and delegate selection", t => {
   withDom(t);
-  const nodes = [{ id: "a", title: "Act", children: [{ id: "b", title: "Scene", children: [{ id: "c", title: "Closed", children: [{ id: "d", title: "Nested", children: [{ id: "room", pageId: "room", title: "Hollow", areaCode: "E2" }] }] }] }] }];
+  const nodes = [{ id: "a", title: "Act", children: [{ id: "b", title: "Scene", children: [{ id: "c", title: "Closed", children: [{ id: "d", title: "Nested", children: [{ id: "room", pageId: "room", title: "Hollow", areaCode: "E2", typeKey: "subscene" }] }] }] }] }];
   let current = null;
   const clicks = [];
   const tree = renderStoryTree(nodes, { published: { artifactsFor: () => [1, 2] }, pages: { room: {} }, forceOpen: false, getCurrentId: () => current, resumePage: null, onChoose: (node, choice) => clicks.push([node.pageId, choice.dataset.pageId]) });
@@ -134,7 +163,9 @@ test("lazy tree branches read the live current location, render once and delegat
   assert.equal(branch.open, false);
   current = "room";
   branch.open = true; branch.events.get("toggle")(); branch.events.get("toggle")();
-  button(tree, "E2 Hollow (2)").click();
+  const room = button(tree, "E2 Hollow (2)");
+  assert.equal(room.dataset.node, "subscene");
+  room.click();
   assert.deepEqual(clicks, [["room", "room"]]);
 });
 

@@ -1,5 +1,5 @@
 import { element, button } from "../../components/dom.js";
-import { safeMediaUrl } from "../../domain/artifact-context.js";
+import { referenceTone, safeMediaUrl } from "../../domain/artifact-context.js";
 import { READ_ALOUD_CLASSES, PRIVATE_CLASSES } from "./read-aloud.js";
 
 const allowed = new Set("article section aside header div span p strong em b i small br hr blockquote h1 h2 h3 h4 h5 h6 ul ol li dl dt dd figure figcaption table caption thead tbody tfoot tr th td details summary pre code label".split(" "));
@@ -70,6 +70,8 @@ export function renderPublishedContent(page, data, options = {}) {
           child.title = "Reference unavailable in this publication";
         }
         preserveSemantics(child, node);
+        const tone = referenceTone(href) || (link?.kind === "internal" ? options.referenceTone?.(link.id) : "") || "";
+        if (tone) child.dataset.tone = tone;
         if (link?.kind === "unavailable") child.classList.add("gm-reference-unavailable");
         copy(child, node.childNodes);
         parent.append(child);
