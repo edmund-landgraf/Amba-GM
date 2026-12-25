@@ -3,6 +3,14 @@ import { degreeLabels } from "../../domain/outcomes.js";
 import { projectCheckChoices } from "../../domain/authored-choices.js";
 import { activeSession } from "../../domain/campaigns.js";
 
+function checkSummary(table) {
+  const check = table?.check;
+  const skills = Array.isArray(check?.skills) ? check.skills.filter(skill => typeof skill === "string" && skill.trim()) : [];
+  const dc = typeof check?.dcLabel === "string" && check.dcLabel.trim() ? check.dcLabel.trim() :
+    Number.isSafeInteger(check?.dc) && check.dc > 0 ? String(check.dc) : "";
+  return [...skills, ...(dc ? [/^DC\b/i.test(dc) ? dc : "DC " + dc] : [])].join(" · ");
+}
+
 /** View-local selection; all campaign writes go through the workspace callback. */
 export function createChallengeRenderer({ published, getCampaign, isBusy, getActor, mutate, afterRecord, renderHistory }) {
   const selectedChecks = new Map();
@@ -32,21 +40,26 @@ export function createChallengeRenderer({ published, getCampaign, isBusy, getAct
       choices.setAttribute("role", "group");
       choices.setAttribute("aria-label", "Choose published check");
       for (const table of tables) {
+        const row = element("div");
+        row.className = "gm-check-option";
+        const summary = checkSummary(table);
         const control = button(table.title, () => {
           selectedChecks.set(id, table.id);
           renderChecks(actions, id, { tableIds, heading });
         });
         control.setAttribute("aria-pressed", String(table.id === selection?.id));
+        if (summary) control.setAttribute("aria-label", table.title + " — " + summary);
         control.setAttribute("data-gm-check-action", "choose:" + table.id);
-        choices.append(control);
+        row.append(control);
+        if (summary) row.append(element("small", summary));
+        choices.append(row);
       }
       actions.append(choices);
     }
     for (const table of selection ? [selection] : []) {
       const block = element("section");
       block.className = "challenge-block";
-      const dc = String(table.check.dcLabel || table.check.dc);
-      block.append(element("h4", table.title), element("p", [...(table.check.skills || []), /^DC\b/i.test(dc) ? dc : "DC " + dc].join(" · ")));
+      block.append(element("h4", table.title), element("p", checkSummary(table) || "Check details unavailable."));
       block.append(element("small", "Published encounter check · records the selected degree, not an inferred approach or automatic consequences."));
       const recorded = campaign.outcomes.filter(item => item.pageId === id && item.tableId === table.id);
       if (recorded.length) {
