@@ -55,6 +55,21 @@ test("party roster is stored on the campaign and skipped on identical save", () 
   assert.throws(() => change(saved, { type: "setParty", partyPcIds: ["pc-fighter", "pc-fighter"] }, 2), /roster/);
 });
 
+test("confirmed mechanics persist on the campaign ledger and can be removed", () => {
+  const started = start();
+  const recorded = change(started, {
+    type: "recordMechanic", kind: "checklist", key: "chk1", pageId: "enc1",
+    sessionId: "s1", sourceId: "list", label: "Vhalek Keys",
+  }, 2);
+  assert.equal(recorded.campaign.mechanics[0].label, "Vhalek Keys");
+  assert.throws(() => change(recorded, {
+    type: "recordMechanic", kind: "checklist", key: "chk1", pageId: "enc1",
+    sessionId: "s1", sourceId: "list", label: "Vhalek Keys",
+  }, 3), /already recorded/);
+  const cleared = change(recorded, { type: "removeMechanic", key: "chk1" }, 3);
+  assert.equal(cleared.campaign.mechanics.length, 0);
+});
+
 test("saved navigation is not inferred outcome; no session means no saved position", () => {
   const initial = create();
   assert.throws(() => change(initial, { type: "position", sessionId: "s1", pageId: "x" }), /active session/);

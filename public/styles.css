@@ -325,3 +325,15 @@ footer { margin: 37px 0 0; padding-top: 17px; border-top: 1px solid var(--line);
 .gm-encounter-resources { border-bottom:1px solid var(--line); padding-bottom:.6rem; margin-bottom:.6rem; }
 .gm-encounter-resources > details { border-top:1px solid var(--line); padding:.35rem 0; }
 .gm-encounter-resources summary { cursor:pointer; font-weight:600; overflow-wrap:anywhere; }
+.gm-container-dashboard { padding:.65rem .75rem; margin:.5rem 0; border:1px solid var(--line); border-radius:8px; background:#f8faf8; }
+.gm-container-dashboard[data-kind=campaign] { border-left:4px solid #205b46; }
+.gm-container-dashboard[data-kind=act] { border-left:4px solid #4c3270; }
+.gm-container-dashboard[data-kind=scene] { border-left:4px solid #245536; }
+.gm-container-dashboard[data-kind=subscene] { border-left:4px solid #1d5c58; }
+.gm-container-dashboard[data-kind=encounter] { border-left:4px solid #6d4514; }
+.gm-heading-jumps { display:flex; flex-wrap:wrap; gap:.35rem; margin:.4rem 0; }
+.gm-integration-status { display:flex; flex-wrap:wrap; gap:.35rem; align-items:center; margin:0; font-size:.85rem; }
+.gm-status-chip { padding:.15rem .45rem; border-radius:999px; background:#e7f0ea; color:#205b46; font-weight:650; }
+.gm-share-preview pre, .gm-mechanic-actions { margin:.6rem 0; }
+.gm-consult-pane { margin-top:.75rem; padding-top:.5rem; border-top:1px solid var(--line); }
+@media(min-width:1920px){.page.gm-wide{width:min(1760px, calc(100% - 48px))}}

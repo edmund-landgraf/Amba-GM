@@ -1,9 +1,9 @@
 import { element, button } from "../../components/dom.js";
 import { collectPlayerCharacters } from "../../domain/story-tree.js";
-import { readWgRosterPreview } from "../../domain/wg-roster.js";
+import { readWgRosterPreview, partyMembersFromWg } from "../../domain/wg-roster.js";
 
-/** Screen 2: AMBA pregens can be saved. Wanderer's Guide is a read-only preview until the roster contract exists. */
-export function openPartySetup({ snapshot, moduleTitle, onContinue, onBack, lookupWgRoster }) {
+/** Screen 2: AMBA pregens can be saved. Wanderer's Guide import is an explicit roster write for this playthrough. */
+export function openPartySetup({ snapshot, moduleTitle, onContinue, onBack, lookupWgRoster, onImportWgRoster }) {
   const roster = collectPlayerCharacters(snapshot.tree);
   const selected = new Set(roster.map(([id]) => id));
   const root = element("section");
@@ -16,7 +16,7 @@ export function openPartySetup({ snapshot, moduleTitle, onContinue, onBack, look
   sources.className = "party-sources";
   sources.append(Object.assign(element("p", "Character source"), { className: "label" }));
   for (const source of [
-    { key: "wgui", mark: "W", title: "Wanderer's Guide", detail: lookupWgRoster ? "Look up a campaign ID. This does not change the saved party." : "Campaign ID lookup is not available from this screen.", active: false },
+    { key: "wgui", mark: "W", title: "Wanderer's Guide", detail: lookupWgRoster ? "Look up a campaign ID, select PCs, then confirm Import selected." : "Campaign ID lookup is not available from this screen.", active: false },
     { key: "foundry", mark: "F", title: "Foundry", detail: "Not in this MVP — actor mapping comes later." },
     { key: "amba", mark: "A", title: "AMBA pregens", detail: "Use characters published with this adventure.", active: true },
   ]) {
@@ -40,7 +40,7 @@ export function openPartySetup({ snapshot, moduleTitle, onContinue, onBack, look
     field.setAttribute("aria-label", "Wanderer's Guide campaign ID");
     const status = element("p");
     status.className = "muted";
-    status.textContent = "Looks up a campaign on the linked Wanderer's Guide account. Other players appear only when that account can read them. Nothing is saved.";
+    status.textContent = "Looks up a campaign on the linked Wanderer's Guide account. Discovery does not change the saved party. Import requires an explicit confirm.";
     const results = element("div");
     results.className = "party-roster";
     let lookupGeneration = 0;
@@ -48,7 +48,7 @@ export function openPartySetup({ snapshot, moduleTitle, onContinue, onBack, look
       lookupGeneration++;
       results.replaceChildren();
       find.disabled = false;
-      status.textContent = "Look up the entered campaign ID to see its roster. Nothing is saved.";
+      status.textContent = "Look up the entered campaign ID to see its roster. Discovery does not save.";
     });
     const find = button("Look up campaign", async () => {
       const campaignId = field.value.trim();
@@ -73,13 +73,30 @@ export function openPartySetup({ snapshot, moduleTitle, onContinue, onBack, look
         }
         status.textContent = preview.length + " character" + (preview.length === 1 ? "" : "s") + ". Nothing was saved.";
         const selectedIds = new Set();
-        const count = element("p", "0 candidates selected for review. Import is not available yet.");
+        const count = element("p", "0 candidates selected. Confirm Import selected to write this playthrough's roster.");
         const boxes = [];
-        const refreshCount = () => { count.textContent = selectedIds.size + (selectedIds.size === 1 ? " candidate" : " candidates") + " selected for review. Import is not available yet."; };
+        let confirmImport;
+        const refreshCount = () => {
+          count.textContent = selectedIds.size + (selectedIds.size === 1 ? " candidate" : " candidates") + " selected. Confirm Import selected to write this playthrough's roster.";
+          if (confirmImport) confirmImport.disabled = !selectedIds.size || !onImportWgRoster;
+        };
         const all = button("Select all candidates", () => {
           for (const [id, box] of boxes) { box.checked = true; selectedIds.add(id); }
           refreshCount();
         });
+        confirmImport = button("Import selected", async () => {
+          if (!onImportWgRoster || !selectedIds.size) return;
+          confirmImport.disabled = true;
+          status.textContent = "Importing selected characters into this playthrough…";
+          try {
+            const members = partyMembersFromWg(preview, { campaignId, importedAt: new Date().toISOString(), selectedIds });
+            await onImportWgRoster(members, campaignId);
+          } catch (error) {
+            status.textContent = error instanceof Error ? error.message : "Could not import that roster.";
+            confirmImport.disabled = false;
+          }
+        });
+        confirmImport.disabled = true;
         results.append(all);
         for (const pc of preview) {
           const bits = [pc.ancestry, pc.className, pc.level == null ? "" : "level " + pc.level].filter(Boolean).join(" · ");
@@ -97,7 +114,7 @@ export function openPartySetup({ snapshot, moduleTitle, onContinue, onBack, look
           row.append(box, element("span", pc.name + (bits ? " - " + bits : "")));
           results.append(row);
         }
-        results.append(count);
+        results.append(count, confirmImport);
       } catch (error) {
         if (generation !== lookupGeneration) return;
         status.textContent = error instanceof Error ? error.message : "Could not look up that campaign.";
