@@ -4,12 +4,16 @@ import { createArtifactViewer } from "./artifact-viewer.js";
 import { createMediaControls } from "./media-controls.js";
 import { activeSession } from "../../domain/campaigns.js";
 import { collectPlayerCharacters, containsPage, filterStoryTree, projectStoryActs, projectContainerNavigation, findNavigationOwner } from "../../domain/story-tree.js";
+import { effectiveType } from "../../domain/artifact-context.js";
+import { integrationChips } from "../../domain/integrations.js";
 import { renderSessionControls } from "./session-controls.js";
 import { renderOutcomeHistory } from "./outcome-history.js";
 import { renderCampaignView, renderSessionHistory } from "./campaign-views.js";
+import { renderPlayersView, renderGmDirectory, renderTrackingView, renderReportsView } from "./tracking-views.js";
 import { createChallengeRenderer } from "./challenge-view.js";
 import { renderEncounterView } from "./encounter-view.js";
 import { renderStoryTree } from "./story-navigation.js";
+import { activeRosterNames } from "../../domain/wg-roster.js";
 import { releaseNarrativeSections } from "./narrative-sections.js";
 
 export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exit, readerUrl, mountAfter) {
@@ -31,7 +35,9 @@ export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exi
     afterRecord: id => { selectPc(""); show(id); },
     renderHistory,
   });
-  const viewer = createArtifactViewer(snapshot, published, readerUrl, { renderChecks });
+  const viewer = createArtifactViewer(snapshot, published, readerUrl, {
+    renderChecks, mutate, getCampaign: () => campaign, isBusy: () => busy,
+  });
   const root = element("section");
   root.className = "gm-workspace";
   const pageShell = document.getElementById("app");
@@ -75,9 +81,13 @@ export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exi
     if (tab === "run" && currentId) show(currentId);
     else if (tab === "history") showHistory();
     else if (tab === "campaign") showCampaign();
+    else if (tab === "players") fillPage("Players", ...renderPlayersView({ snapshot, campaign }));
+    else if (tab === "gm") fillPage("GM references", ...renderGmDirectory({ snapshot, consult }));
+    else if (tab === "tracking") fillPage("Tracking", ...renderTrackingView({ snapshot, containerId: currentId, consult }));
+    else if (tab === "reports") fillPage("Reports", ...renderReportsView({ snapshot, campaign, wgLinked: Boolean(campaign.partyRoster?.length) }));
   }
 
-  for (const [id, label] of [["run", "Run"], ["campaign", "Campaign"], ["history", "History"]]) {
+  for (const [id, label] of [["run", "Run"], ["campaign", "Campaign"], ["history", "History"], ["players", "Players"], ["gm", "GM"], ["tracking", "Tracking"], ["reports", "Reports"]]) {
     const tab = button(label, () => { if (!busy) setTab(id); });
     tab.setAttribute("role", "tab");
     tabButtons[id] = tab;
@@ -166,6 +176,18 @@ export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exi
     page.replaceChildren(tabBar, element("h2", title), ...nodes);
   }
 
+  function consult(id) {
+    const data = published.getPage(id);
+    if (!data) return;
+    const notice = element("p", "Consulting a published document. The active play location is unchanged.");
+    const ret = button("Return to play location", () => { if (!busy) setTab("run"); });
+    fillPage(data.title, notice, ret);
+    const host = element("section");
+    host.className = "gm-consult-pane";
+    viewer.mount(host, id);
+    page.append(host);
+  }
+
   function showCampaign() {
     currentButton?.removeAttribute("aria-current");
     fillPage("Locations and campaign history", ...renderCampaignView({ snapshot, campaign, story, navigation, openPageFromCampaign }));
@@ -192,7 +214,12 @@ export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exi
       releaseMountedEncounter();
       media.enter(id);
       if (!sectionStates.has(id)) sectionStates.set(id, {});
-      const nodes = renderEncounterView(data, id, { media, viewer, sectionState: sectionStates.get(id) });
+      const authoredFacts = published.artifactsFor(id).filter(entry => ["checklist", "challenge", "trap", "treasure", "item"].includes(effectiveType(entry))).length;
+      const recordedFacts = campaign.outcomes.filter(row => row.pageId === id).length +
+        (campaign.mechanics || []).filter(row => row.pageId === id).length;
+      const nodes = renderEncounterView(data, id, {
+        media, viewer, sectionState: sectionStates.get(id), tree: snapshot.tree, authoredFacts, recordedFacts,
+      });
       const columns = nodes.at(-1);
       fillPage(data.title, ...nodes);
       mountedEncounter = { id, columns, actions: columns.lastElementChild };
@@ -204,6 +231,7 @@ export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exi
   for (const [id, title] of collectPlayerCharacters(snapshot.tree)) {
     if (!party || party.includes(id)) pcs.set(id, title);
   }
+  for (const [id, name] of activeRosterNames(initialCampaign)) pcs.set(id, name);
 
   let treeQuery = "";
   function chooseStoryNode(node, choice) {
@@ -309,7 +337,15 @@ export function openWorkspace(snapshot, moduleTitle, initialCampaign, store, exi
     event.preventDefault();
     resizeTree(event.key === "Home" ? 180 : event.key === "End" ? 420 : treeWidth + (event.key === "ArrowLeft" ? -20 : 20));
   });
-  toolbar.append(toggleTree, sessionControls, roster);
+  const statusChips = element("p");
+  statusChips.className = "gm-integration-status";
+  for (const chip of integrationChips({ ambaConnected: true, wgLinked: Boolean(initialCampaign.partyRoster?.length), foundryPaired: false })) {
+    const mark = element("span", chip.label);
+    mark.className = "gm-status-chip";
+    mark.title = chip.state;
+    statusChips.append(mark);
+  }
+  toolbar.append(toggleTree, sessionControls, roster, statusChips);
   layout.append(sidebar, splitter, page);
   const reader = element("a", "Read full syndication");
   reader.href = readerUrl;

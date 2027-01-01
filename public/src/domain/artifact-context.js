@@ -14,6 +14,20 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function effectiveType(entry) {
   return entry.data?.resolvedSource?.typeKey || entry.page?.metadata?.shortcutSourceTypeKey || entry.typeKey;
 }
+
+/** Follow published shortcut targets. Cycles and missing targets stay readable, not inferred. */
+export function resolveShortcut(entry, getArtifact, seen = new Set()) {
+  if (!entry) return { ok: false, reason: "missing" };
+  const targetId = entry.data?.resolvedSource?.id || entry.page?.metadata?.shortcutTargetId;
+  const isShortcut = entry.typeKey === "shortcut" || entry.data?.typeKey === "shortcut" || Boolean(targetId && entry.typeKey === "shortcut");
+  if (entry.data?.broken || entry.page?.metadata?.shortcutBroken) return { ok: false, reason: "missing", entry };
+  if (!isShortcut || !targetId) return { ok: true, entry };
+  if (seen.has(entry.id)) return { ok: false, reason: "cycle", entry };
+  seen.add(entry.id);
+  const next = typeof getArtifact === "function" ? getArtifact(targetId) : null;
+  if (!next) return { ok: false, reason: "missing", entry };
+  return resolveShortcut(next, getArtifact, seen);
+}
 export function groupArtifacts(entries) {
   const result = [];
   const used = new Set();

@@ -1,5 +1,7 @@
 import { element, button } from "../../components/dom.js";
-import { artifactContext, encounterResources, groupArtifacts, effectiveType, classifyReference, referenceToneIndex, safeMediaUrl, randomTableRows } from "../../domain/artifact-context.js";
+import { artifactContext, encounterResources, groupArtifacts, effectiveType, classifyReference, referenceToneIndex, safeMediaUrl, randomTableRows, resolveShortcut } from "../../domain/artifact-context.js";
+import { playerSafePreview, shareDestinations } from "../../domain/player-delivery.js";
+import { activeSession } from "../../domain/campaigns.js";
 import { renderPublishedContent } from "./published-content.js";
 import { createReferenceIndex } from "./reference-index.js";
 import { mountPreparedDialogue } from "./prepared-dialogue.js";
@@ -7,7 +9,7 @@ import { matchCanonicalChecks } from "../../domain/challenge-context.js";
 import { adventureProvider } from "../../services/adventure-provider.js";
 import { publishedArtifactChoices } from "../../domain/authored-choices.js";
 
-export function createArtifactViewer(snapshot, index, readerUrl, { renderChecks } = {}) {
+export function createArtifactViewer(snapshot, index, readerUrl, { renderChecks, mutate, getCampaign, isBusy } = {}) {
   const baseUrl = new URL(adventureProvider.assetBaseUrl, location.href).origin;
   const resolveReference = (href, nodeId) => classifyReference(href, nodeId, snapshot, readerUrl, baseUrl);
   const tones = referenceToneIndex(snapshot.tree);
@@ -80,10 +82,23 @@ export function createArtifactViewer(snapshot, index, readerUrl, { renderChecks 
       bar.className = "gm-local-roll";
       const result = element("span");
       result.setAttribute("role", "status");
+      let pending = null;
       bar.append(button("Roll " + die, () => {
         const roll = Math.floor(Math.random() * lookup.length) + 1;
-        result.textContent = roll + " — " + results[lookup[roll - 1]].cells[1].textContent.trim() + " (not recorded)";
+        pending = { roll, text: results[lookup[roll - 1]].cells[1].textContent.trim() };
+        result.textContent = pending.roll + " — " + pending.text + " (not recorded)";
       }), result);
+      if (mutate) {
+        bar.append(button("Record this result", () => {
+          const session = activeSession(getCampaign?.() || { sessions: [] });
+          if (!pending || !session || isBusy?.()) return;
+          void mutate({
+            type: "recordMechanic", kind: "table", key: crypto.randomUUID(), pageId: locationId,
+            sessionId: session.id, sourceId: locationId, label: "Random table",
+            resultText: pending.text, roll: pending.roll,
+          }, "Table result recorded.");
+        }));
+      }
       table.before(bar);
     }
   }
@@ -122,6 +137,70 @@ export function createArtifactViewer(snapshot, index, readerUrl, { renderChecks 
       frame.append(pin);
     }
   }
+  function confirmMechanic(kind, sourceId, label, extra = {}) {
+    const session = activeSession(getCampaign?.() || { sessions: [] });
+    if (!session || isBusy?.() || !mutate) return;
+    void mutate({
+      type: "recordMechanic", kind, key: crypto.randomUUID(), pageId: locationId,
+      sessionId: session.id, sourceId, label, ...extra,
+    }, label + " recorded.");
+  }
+  function mountMechanicActions(parent, entry, type, payload) {
+    if (!entry || !mutate) return;
+    const box = element("section");
+    box.className = "gm-mechanic-actions";
+    if (type === "checklist") {
+      box.append(element("h4", "Checklist"));
+      box.append(element("small", "Completion is recorded only when you confirm. Viewing does not tick items."));
+      const items = Array.isArray(payload?.items) ? payload.items : [{ id: entry.id, label: entry.title || "Checklist" }];
+      for (const item of items) {
+        const label = item.label || item.title || item.id || "Item";
+        box.append(button("Mark complete: " + label, () => confirmMechanic("checklist", entry.id, label, { itemId: item.id || entry.id })));
+      }
+    } else if (type === "treasure" || type === "item") {
+      box.append(element("h4", "Reward"));
+      box.append(element("small", "Award only what the table actually received. Visible loot is not auto-granted."));
+      const xp = Number.isInteger(payload?.xp) ? payload.xp : undefined;
+      box.append(button("Confirm award: " + (entry.title || "item"), () => confirmMechanic("reward", entry.id, entry.title || "Reward", xp != null ? { xp } : {})));
+    } else if (type === "trap") {
+      box.append(element("h4", "Hazard"));
+      box.append(button("Record hazard resolved", () => confirmMechanic("hazard", entry.id, entry.title || "Hazard", { disposition: "resolved" })));
+      box.append(button("Record hazard bypassed", () => confirmMechanic("hazard", entry.id, entry.title || "Hazard", { disposition: "bypassed" })));
+    } else if (type === "random_table") {
+      box.append(element("small", "Use Roll, then Record this result. Manual entry is the published row text only."));
+    } else return;
+    parent.append(box);
+  }
+  function mountSharePreview(parent, entry) {
+    if (!entry) return;
+    const preview = playerSafePreview(entry);
+    const box = element("section");
+    box.className = "gm-share-preview";
+    box.append(element("h4", "Player delivery"));
+    if (!preview.allowed) {
+      box.append(element("p", preview.reason));
+      parent.append(box);
+      return;
+    }
+    box.append(element("p", "Player-safe preview. Delivery stays disabled until a supported destination exists."));
+    const pre = element("pre", JSON.stringify(preview.payload, null, 2));
+    box.append(pre);
+    const dest = element("label", "Destination ");
+    const select = element("select");
+    for (const option of shareDestinations()) {
+      const node = element("option", option.label + (option.enabled ? "" : " (unavailable)"));
+      node.value = option.id;
+      node.disabled = !option.enabled;
+      select.append(node);
+    }
+    dest.append(select);
+    box.append(dest);
+    const send = button("Deliver to players", () => {});
+    send.disabled = true;
+    send.title = "Delivery is stubbed until the destination API exists.";
+    box.append(send);
+    parent.append(box);
+  }
   function showDocument(parent, id) {
     const page = index.getPage(id);
     if (!page) return;
@@ -129,7 +208,9 @@ export function createArtifactViewer(snapshot, index, readerUrl, { renderChecks 
     const payload = entry?.data?.resolvedSource?.payload || entry?.data?.payload;
     parent.append(element("h3", page.title));
     if (breadcrumb.has(id)) parent.append(element("small", breadcrumb.get(id)));
-    if (entry?.data?.broken || page.metadata?.shortcutBroken) parent.append(element("p", "The published shortcut target is missing."));
+    const shortcut = entry ? resolveShortcut(entry, id => index.getArtifact(id)) : { ok: true, entry };
+    if (!shortcut.ok && shortcut.reason === "missing") parent.append(element("p", "The published shortcut target is missing."));
+    if (!shortcut.ok && shortcut.reason === "cycle") parent.append(element("p", "This shortcut points at a cycle and cannot be resolved."));
     const content = renderPublishedContent(parent, page, { baseUrl, resolveReference, openReference, referenceTone: toneFor });
     mountPreparedDialogue(content);
     if (!content && !page.artUrl) parent.append(element("p", "No published document body."));
@@ -148,6 +229,8 @@ export function createArtifactViewer(snapshot, index, readerUrl, { renderChecks 
     }
     if (type === "random_table") decorateRandomTables(content, payload);
     if (type === "map") decorateMap(content, entry, payload);
+    mountMechanicActions(parent, entry, type, payload);
+    mountSharePreview(parent, entry);
     if (entry?.data && payload && (!type || type === "pdf" || type === "shortcut" || groupArtifacts([entry])[0]?.key === "other")) {
       const details = element("details");
       details.append(element("summary", "Published source data"));
@@ -172,7 +255,6 @@ export function createArtifactViewer(snapshot, index, readerUrl, { renderChecks 
         }));
       }
     }
-    if (type === "checklist") parent.append(element("small", "Published checklist — persistent completion tracking is not available yet."));
     showReferences(parent, id);
   }
   function paint() {

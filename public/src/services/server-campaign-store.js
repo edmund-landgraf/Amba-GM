@@ -38,6 +38,18 @@ export function serverCampaignStore(ownerId, moduleId) {
         case "correct": Object.assign(c, { key, pageId, degree, tableId: table.id }); break;
         case "remove": Object.assign(c, { key }); break;
         case "setParty": Object.assign(c, { partyPcIds: command.partyPcIds ?? [] }); break;
+        case "setPartyRoster": Object.assign(c, { partyRoster: command.partyRoster ?? [], replace: Boolean(command.replace) }); break;
+        case "recordMechanic": Object.assign(c, {
+          key: command.key, pageId: command.pageId, sessionId: command.sessionId, kind: command.kind,
+          sourceId: command.sourceId, label: command.label,
+          ...(command.resultText ? { resultText: command.resultText } : {}),
+          ...(command.roll != null ? { roll: command.roll } : {}),
+          ...(command.manual ? { manual: true } : {}),
+          ...(command.xp != null ? { xp: command.xp } : {}),
+          ...(command.itemId ? { itemId: command.itemId } : {}),
+          ...(command.disposition ? { disposition: command.disposition } : {}),
+        }); break;
+        case "removeMechanic": Object.assign(c, { key: command.key }); break;
         default: throw new Error("Unknown campaign operation.");
       }
       return execute({ action: "change", id, revision, expectedVersion, command: c });

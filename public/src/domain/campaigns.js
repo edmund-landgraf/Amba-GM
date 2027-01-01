@@ -1,4 +1,6 @@
 import { createOutcome, correctOutcome, removeOutcome, degreeLabels, dispositionTable } from "./outcomes.js";
+import { applyMechanic, validateMechanics } from "./runtime-mechanics.js";
+import { mergePartyRoster, retireMissingRoster } from "./wg-roster.js";
 
 const text = value => typeof value === "string" && value.trim().length > 0;
 const date = value => text(value) && Number.isFinite(Date.parse(value));
@@ -22,7 +24,13 @@ export function validateCampaigns(value) {
       date(c.updatedAt) && Number.isSafeInteger(c.version) && c.version >= 1 &&
       (c.lastPageId === null || text(c.lastPageId)) &&
       (c.partyPcIds === undefined || (Array.isArray(c.partyPcIds) && unique(c.partyPcIds) && c.partyPcIds.every(text))) &&
+      (c.partyRoster === undefined || (Array.isArray(c.partyRoster) && unique(c.partyRoster.map(r => r?.id)) &&
+        c.partyRoster.every(r => r && [r.id, r.provider, r.providerCharacterId, r.name, r.status, r.importedAt].every(text) &&
+          (r.providerCampaignId === undefined || r.providerCampaignId === null || text(r.providerCampaignId)) &&
+          (r.status === "active" || r.status === "retired") && date(r.importedAt)))) &&
+      (c.mechanics === undefined || Array.isArray(c.mechanics)) &&
       Array.isArray(c.sessions) && Array.isArray(c.outcomes), "Invalid campaign record.");
+    if (c.mechanics) validateMechanics(c.mechanics);
     requireThat(unique(c.sessions.map(s => s?.id)) && unique(c.outcomes.map(o => o?.key)), "Duplicate session or outcome.");
     let open = 0;
     for (const [index, s] of c.sessions.entries()) {
@@ -111,6 +119,20 @@ export function changeCampaign(campaigns, { id, expectedVersion, revision, comma
       if (!same) next = { ...before, partyPcIds: [...ids] };
       break;
     }
+    case "setPartyRoster": {
+      const incoming = command.partyRoster;
+      requireThat(Array.isArray(incoming) && incoming.length <= 64, "Invalid imported party roster.");
+      const merged = command.replace
+        ? retireMissingRoster(mergePartyRoster(before.partyRoster, incoming), incoming.map(row => row.id))
+        : mergePartyRoster(before.partyRoster, incoming);
+      const same = JSON.stringify(before.partyRoster || []) === JSON.stringify(merged);
+      if (!same) next = { ...before, partyRoster: merged };
+      break;
+    }
+    case "recordMechanic":
+    case "removeMechanic":
+      next = applyMechanic(before, command, now);
+      break;
     default: throw new Error("Unknown campaign operation.");
   }
   if (next === before) return { campaigns, campaign: before };

@@ -79,13 +79,21 @@ export async function openCampaigns({ snapshot, moduleTitle, ownerId, store, leg
       const open = button(active ? "Resume session " + active.number : "Resume campaign", () => void run(async () => {
         const latest = (await store.list()).find(c => c.id === campaign.id);
         if (!latest || latest.revision !== snapshot.revision) throw new Error("This campaign is unavailable for this publication.");
-        const needsParty = !Array.isArray(latest.partyPcIds);
+        const needsParty = !Array.isArray(latest.partyPcIds) && !Array.isArray(latest.partyRoster);
         if (needsParty) {
           const setup = openPartySetup({
             snapshot,
             moduleTitle,
             onBack: () => { setup.remove(); root.hidden = false; },
             lookupWgRoster: adventureProvider.lookupWgRoster,
+            onImportWgRoster: async (partyRoster) => {
+              const saved = await store.change({
+                id: latest.id, revision: latest.revision, expectedVersion: latest.version,
+                command: { type: "setPartyRoster", partyRoster, replace: true },
+              });
+              setup.remove();
+              launch(saved);
+            },
             onContinue: async partyPcIds => {
               const saved = await store.change({
                 id: latest.id, revision: latest.revision, expectedVersion: latest.version,
